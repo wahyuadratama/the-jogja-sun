@@ -5,11 +5,12 @@ import NewsTicker from "@/components/NewsTicker";
 import HeroSection from "@/components/HeroSection";
 import NewsGrid from "@/components/NewsGrid";
 import Footer from "@/components/Footer";
-import { seedArticles } from "@/data/seed-articles";
+import { getArticles } from "@/lib/api";
 
-export default function HomePage() {
-  const hero = seedArticles[0];
-  const gridArticles = seedArticles.slice(1, 7);
+export default async function HomePage() {
+  const { articles } = await getArticles();
+  const hero = articles[0];
+  const gridArticles = articles.slice(1, 7);
 
   return (
     <main style={{ backgroundColor: "#fff9f2", minHeight: "100vh" }}>

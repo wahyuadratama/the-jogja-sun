@@ -21,16 +21,52 @@ app.get("/health", (_req, res) => {
   res.json({ status: "ok", service: "the-jogja-sun-api" });
 });
 
-// Placeholder — endpoint artikel akan diimplementasi Fase 2
-app.get("/api/articles", async (_req, res) => {
+// GET /api/categories
+app.get("/api/categories", async (_req, res) => {
+  try {
+    const [rows] = await pool.query("SELECT id, slug, name FROM categories ORDER BY name ASC");
+    res.json(rows);
+  } catch {
+    res.status(503).json({ error: "Database tidak tersedia, coba beberapa saat lagi" });
+  }
+});
+
+// GET /api/articles?category=<slug>
+app.get("/api/articles", async (req, res) => {
+  try {
+    const { category } = req.query;
+    if (category) {
+      const [rows] = await pool.query(
+        "SELECT id, slug, title, excerpt, category, cover_url, alt_text, author, published_at FROM articles WHERE status = ? AND LOWER(category) = LOWER(?) ORDER BY published_at DESC LIMIT 20",
+        ["published", category]
+      );
+      res.json(rows);
+    } else {
+      const [rows] = await pool.query(
+        "SELECT id, slug, title, excerpt, category, cover_url, alt_text, author, published_at FROM articles WHERE status = ? ORDER BY published_at DESC LIMIT 20",
+        ["published"]
+      );
+      res.json(rows);
+    }
+  } catch {
+    res.status(503).json({ error: "Database tidak tersedia, coba beberapa saat lagi" });
+  }
+});
+
+// GET /api/articles/:slug
+app.get("/api/articles/:slug", async (req, res) => {
   try {
     const [rows] = await pool.query(
-      "SELECT id, slug, title, excerpt, category, cover_url, author, published_at FROM articles WHERE status = ? ORDER BY published_at DESC LIMIT 20",
-      ["published"]
-    );
-    res.json(rows);
-  } catch (err) {
-    res.status(500).json({ error: "Database not available" });
+      "SELECT id, slug, title, excerpt, content, category, cover_url, alt_text, author, published_at FROM articles WHERE slug = ? AND status = ?",
+      [req.params.slug, "published"]
+    ) as [mysql.RowDataPacket[], mysql.FieldPacket[]];
+    if (rows.length === 0) {
+      res.status(404).json({ error: "Artikel tidak ditemukan" });
+      return;
+    }
+    res.json(rows[0]);
+  } catch {
+    res.status(503).json({ error: "Database tidak tersedia, coba beberapa saat lagi" });
   }
 });
 

@@ -3,6 +3,7 @@ export interface Article {
   slug: string;
   title: string;
   excerpt: string;
+  content?: string;
   category: string;
   cover_url: string;
   alt_text: string;

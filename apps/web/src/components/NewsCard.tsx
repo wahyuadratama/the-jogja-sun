@@ -1,4 +1,5 @@
 import Image from "next/image";
+import Link from "next/link";
 import { Article } from "@/data/seed-articles";
 
 interface NewsCardProps {
@@ -15,40 +16,42 @@ function formatDate(dateStr: string) {
 
 export default function NewsCard({ article }: NewsCardProps) {
   return (
-    <article className="flex flex-col rounded-xl overflow-hidden bg-white shadow-sm hover:shadow-md transition-shadow">
-      <div className="relative w-full" style={{ aspectRatio: "16/9" }}>
-        <Image
-          src={article.cover_url}
-          alt={article.alt_text}
-          fill
-          className="object-cover"
-        />
-      </div>
-      <div className="p-4 flex flex-col gap-2 flex-1">
-        <span
-          className="text-xs font-bold"
-          style={{ color: "#e8590d", fontFamily: "var(--font-plus-jakarta-sans)" }}
-        >
-          {article.category.toUpperCase()}
-        </span>
-        <h3
-          className="leading-snug line-clamp-3"
-          style={{
-            fontFamily: "var(--font-playfair-display)",
-            fontWeight: 700,
-            fontSize: "16px",
-            color: "#472b12",
-          }}
-        >
-          {article.title}
-        </h3>
-        <p
-          className="text-xs mt-auto"
-          style={{ color: "#73695e", fontFamily: "var(--font-plus-jakarta-sans)" }}
-        >
-          {formatDate(article.published_at)}
-        </p>
-      </div>
-    </article>
+    <Link href={`/artikel/${article.slug}`} style={{ textDecoration: "none" }}>
+      <article className="flex flex-col rounded-xl overflow-hidden bg-white shadow-sm hover:shadow-md transition-shadow">
+        <div className="relative w-full" style={{ aspectRatio: "16/9" }}>
+          <Image
+            src={article.cover_url}
+            alt={article.alt_text}
+            fill
+            className="object-cover"
+          />
+        </div>
+        <div className="p-4 flex flex-col gap-2 flex-1">
+          <span
+            className="text-xs font-bold"
+            style={{ color: "#e8590d", fontFamily: "var(--font-plus-jakarta-sans)" }}
+          >
+            {article.category.toUpperCase()}
+          </span>
+          <h3
+            className="leading-snug line-clamp-3"
+            style={{
+              fontFamily: "var(--font-playfair-display)",
+              fontWeight: 700,
+              fontSize: "16px",
+              color: "#472b12",
+            }}
+          >
+            {article.title}
+          </h3>
+          <p
+            className="text-xs mt-auto"
+            style={{ color: "#73695e", fontFamily: "var(--font-plus-jakarta-sans)" }}
+          >
+            {formatDate(article.published_at)}
+          </p>
+        </div>
+      </article>
+    </Link>
   );
 }
