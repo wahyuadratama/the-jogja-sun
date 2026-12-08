@@ -1,13 +1,18 @@
 import express from "express";
 import cors from "cors";
 import dotenv from "dotenv";
+import path from "path";
 import mysql from "mysql2/promise";
+import { createAdminRouter } from "./routes/admin";
 
 dotenv.config();
 
 const app = express();
 app.use(cors());
 app.use(express.json());
+
+// Serve uploaded images
+app.use("/uploads", express.static(path.join(process.cwd(), "uploads")));
 
 const pool = mysql.createPool({
   host: process.env.DB_HOST ?? "localhost",
@@ -31,7 +36,7 @@ app.get("/api/categories", async (_req, res) => {
   }
 });
 
-// GET /api/articles?category=<slug>
+// GET /api/articles?category=<name>
 app.get("/api/articles", async (req, res) => {
   try {
     const { category } = req.query;
@@ -69,6 +74,9 @@ app.get("/api/articles/:slug", async (req, res) => {
     res.status(503).json({ error: "Database tidak tersedia, coba beberapa saat lagi" });
   }
 });
+
+// Admin routes (auth protected inside router)
+app.use("/api/admin", createAdminRouter(pool));
 
 const PORT = process.env.PORT ?? 4000;
 app.listen(PORT, () => {

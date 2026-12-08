@@ -12,7 +12,10 @@ export async function getArticles(category?: string): Promise<{ articles: Articl
     const data = await res.json();
     return { articles: data, fromFallback: false };
   } catch {
-    return { articles: seedArticles, fromFallback: true };
+    const fallback = category
+      ? seedArticles.filter((a) => a.category.toLowerCase() === category.toLowerCase())
+      : seedArticles;
+    return { articles: fallback, fromFallback: true };
   }
 }
 
