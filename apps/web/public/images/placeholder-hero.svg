@@ -1,0 +1,7 @@
+﻿<svg width="1200" height="525" xmlns="http://www.w3.org/2000/svg">
+  <rect width="1200" height="525" fill="#c8b89a"/>
+  <rect x="0" y="350" width="1200" height="175" fill="#a08060"/>
+  <circle cx="600" cy="200" r="80" fill="#f2a83b" opacity="0.6"/>
+  <text x="600" y="280" font-family="serif" font-size="32" fill="#472b12" text-anchor="middle">Malioboro â€” Foto Placeholder</text>
+  <text x="600" y="320" font-family="serif" font-size="18" fill="#73695e" text-anchor="middle">Ganti dengan foto asli</text>
+</svg>

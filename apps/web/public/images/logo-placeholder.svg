@@ -1,0 +1,18 @@
+<svg width="56" height="56" viewBox="0 0 56 56" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <!-- Placeholder: ganti dengan logo-the-jogja-sun.svg dari file zip -->
+  <circle cx="28" cy="28" r="28" fill="#fff9f2"/>
+  <!-- Matahari -->
+  <circle cx="28" cy="32" r="8" fill="#e8590d"/>
+  <!-- Sinar matahari -->
+  <line x1="28" y1="10" x2="28" y2="16" stroke="#f2a83b" stroke-width="2.5" stroke-linecap="round"/>
+  <line x1="40.5" y1="15.5" x2="36.8" y2="19.2" stroke="#f2a83b" stroke-width="2.5" stroke-linecap="round"/>
+  <line x1="45" y1="28" x2="39" y2="28" stroke="#f2a83b" stroke-width="2.5" stroke-linecap="round"/>
+  <line x1="15.5" y1="15.5" x2="19.2" y2="19.2" stroke="#f2a83b" stroke-width="2.5" stroke-linecap="round"/>
+  <line x1="11" y1="28" x2="17" y2="28" stroke="#f2a83b" stroke-width="2.5" stroke-linecap="round"/>
+  <!-- Tugu -->
+  <rect x="25" y="20" width="6" height="12" fill="#472b12"/>
+  <polygon points="28,14 25,20 31,20" fill="#472b12"/>
+  <!-- Base -->
+  <rect x="22" y="40" width="12" height="4" rx="1" fill="#472b12"/>
+  <rect x="20" y="44" width="16" height="3" rx="1" fill="#472b12"/>
+</svg>
