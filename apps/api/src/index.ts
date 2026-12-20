@@ -7,32 +7,28 @@ import { createAdminRouter } from "./routes/admin";
 
 dotenv.config();
 
-const app = express();
 const missingRequired: string[] = [];
-const requiredDatabaseVariables = ["DB_HOST", "DB_PORT", "DB_USER", "DB_NAME"];
-for (const name of requiredDatabaseVariables) {
+for (const name of ["DB_HOST", "DB_PORT", "DB_USER", "DB_NAME"]) {
   if (!process.env[name]?.trim()) missingRequired.push(name);
 }
-if (!process.env.JWT_SECRET?.trim()) {
-  missingRequired.push("JWT_SECRET");
-} else if (process.env.JWT_SECRET.trim().length < 32) {
+if (!process.env.JWT_SECRET?.trim()) missingRequired.push("JWT_SECRET");
+else if (process.env.JWT_SECRET.trim().length < 32) {
   console.error("JWT_SECRET harus memiliki minimal 32 karakter");
   process.exit(1);
 }
-if (missingRequired.length > 0) {
+if (missingRequired.length) {
   console.error(`Environment wajib tidak lengkap: ${missingRequired.join(", ")}`);
   process.exit(1);
 }
 
+const app = express();
 app.disable("x-powered-by");
 const frontendOrigin = process.env.FRONTEND_ORIGIN?.trim() || "http://localhost:3000";
 app.use(cors({
   origin: (origin, callback) => callback(null, !origin || origin === frontendOrigin),
 }));
-app.use(express.json({ limit: "1mb" }));
-
-// Serve uploaded images
-app.use("/uploads", express.static(path.join(process.cwd(), "uploads")));
+app.use(express.json({ limit:"1mb" }));
+app.use("/uploads", express.static(path.join(process.cwd(),"uploads")));
 
 const pool = mysql.createPool({
   host: process.env.DB_HOST,
@@ -42,80 +38,129 @@ const pool = mysql.createPool({
   database: process.env.DB_NAME,
 });
 
-app.get("/health", (_req, res) => {
-  res.json({ status: "ok", service: "the-jogja-sun-api" });
-});
+function getPagination(req: express.Request): { page:number; limit:number; offset:number } | null {
+  const page = req.query.page === undefined ? 1 : Number(req.query.page);
+  const limit = req.query.limit === undefined ? 20 : Number(req.query.limit);
+  if (!Number.isInteger(page)||page<1||!Number.isInteger(limit)||limit<1||limit>100) return null;
+  return {page,limit,offset:(page-1)*limit};
+}
 
-// GET /api/categories
-app.get("/api/categories", async (_req, res) => {
-  try {
-    const [rows] = await pool.query("SELECT id, slug, name FROM categories ORDER BY name ASC");
-    res.json(rows);
-  } catch {
-    res.status(503).json({ error: "Database tidak tersedia, coba beberapa saat lagi" });
+function publicArticle(row: mysql.RowDataPacket) {
+  const result: Record<string, unknown> = {
+    id: row.id,
+    slug: row.slug,
+    title: row.title,
+    excerpt: row.excerpt,
+    content: row.content,
+    category: { id: row.category_id, name: row.category_name, slug: row.category_slug },
+    cover_url: row.cover_url,
+    alt_text: row.alt_text,
+    author: row.author,
+    author_id: row.author_id,
+    published_at: row.published_at,
+    content_type: row.content_type,
+  };
+  if (row.content_type === "video") {
+    result.video = {
+      provider: row.video_provider,
+      external_id: row.video_external_id,
+      embed_url: row.video_provider === "youtube" && row.video_external_id
+        ? `https://www.youtube.com/embed/${row.video_external_id}`
+        : null,
+    };
   }
-});
+  return result;
+}
 
-// GET /api/articles?category=<name>
-app.get("/api/articles", async (req, res) => {
-  try {
-    const { category } = req.query;
-    if (category) {
-      const [rows] = await pool.query(
-        "SELECT id, slug, title, excerpt, category, cover_url, alt_text, author, published_at FROM articles WHERE status = ? AND LOWER(category) = LOWER(?) ORDER BY published_at DESC LIMIT 20",
-        ["published", category]
-      );
-      res.json(rows);
-    } else {
-      const [rows] = await pool.query(
-        "SELECT id, slug, title, excerpt, category, cover_url, alt_text, author, published_at FROM articles WHERE status = ? ORDER BY published_at DESC LIMIT 20",
-        ["published"]
-      );
-      res.json(rows);
-    }
-  } catch {
-    res.status(503).json({ error: "Database tidak tersedia, coba beberapa saat lagi" });
-  }
-});
+app.get("/health", (_req,res)=>res.json({status:"ok",service:"the-jogja-sun-api"}));
 
-// GET /api/articles/:slug
-app.get("/api/articles/:slug", async (req, res) => {
+app.get("/api/categories", async (_req,res)=>{
   try {
     const [rows] = await pool.query(
-      "SELECT id, slug, title, excerpt, content, category, cover_url, alt_text, author, published_at FROM articles WHERE slug = ? AND status = ?",
-      [req.params.slug, "published"]
-    ) as [mysql.RowDataPacket[], mysql.FieldPacket[]];
-    if (rows.length === 0) {
-      res.status(404).json({ error: "Artikel tidak ditemukan" });
-      return;
-    }
-    res.json(rows[0]);
+      `SELECT c.id,c.name,c.slug,
+       COUNT(CASE WHEN a.status='published' THEN 1 END) AS article_count
+       FROM categories c
+       LEFT JOIN articles a ON a.category_id=c.id
+       WHERE c.is_active=1
+       GROUP BY c.id,c.name,c.slug,c.sort_order
+       ORDER BY c.sort_order ASC,c.name ASC`
+    );
+    res.json(rows);
   } catch {
-    res.status(503).json({ error: "Database tidak tersedia, coba beberapa saat lagi" });
+    res.status(503).json({error:"Database tidak tersedia, coba beberapa saat lagi"});
   }
 });
 
-// Admin routes (auth protected inside router)
+app.get("/api/articles", async (req,res)=>{
+  const p=getPagination(req);
+  if(!p){res.status(400).json({error:"Parameter pagination tidak valid"});return;}
+  if(req.query.q!==undefined){
+    const q=String(req.query.q);
+    if(q.length<2||q.length>100){res.status(400).json({error:"q harus 2 sampai 100 karakter"});return;}
+  }
+  if(req.query.category!==undefined){
+    if(typeof req.query.category!== "string"){res.status(400).json({error:"Kategori tidak valid"});return;}
+  }
+  if(req.query.content_type!==undefined&&(req.query.content_type!=="article"&&req.query.content_type!=="video")){
+    res.status(400).json({error:"Tipe konten tidak valid"});return;
+  }
+  try {
+    const where=["a.status='published'"];
+    const params:unknown[]=[];
+    if(req.query.category!==undefined){
+      const [categoryRows]=await pool.query("SELECT id,is_active FROM categories WHERE slug=?",[String(req.query.category)]) as [mysql.RowDataPacket[],mysql.FieldPacket[]];
+      if(!categoryRows.length||categoryRows[0].is_active!==1){res.status(400).json({error:"Kategori tidak aktif atau tidak ditemukan"});return;}
+      where.push("c.slug=?");params.push(String(req.query.category));
+    }
+    if(req.query.content_type!==undefined){where.push("a.content_type=?");params.push(String(req.query.content_type));}
+    if(req.query.q!==undefined){
+      where.push("MATCH(a.title,a.excerpt,a.content,a.author) AGAINST (? IN NATURAL LANGUAGE MODE)");
+      params.push(String(req.query.q));
+    }
+    const whereSql=`WHERE ${where.join(" AND ")}`;
+    const [countRows]=await pool.query(
+      `SELECT COUNT(*) AS total FROM articles a LEFT JOIN categories c ON c.id=a.category_id ${whereSql}`,params
+    ) as [mysql.RowDataPacket[],mysql.FieldPacket[]];
+    const order=req.query.q!==undefined
+      ? "ORDER BY MATCH(a.title,a.excerpt,a.content,a.author) AGAINST (? IN NATURAL LANGUAGE MODE) DESC,a.published_at DESC"
+      : "ORDER BY a.published_at DESC";
+    const orderParams=req.query.q!==undefined?[String(req.query.q)]:[];
+    const [rows]=await pool.query(
+      `SELECT a.*,c.id AS category_id,c.name AS category_name,c.slug AS category_slug
+       FROM articles a LEFT JOIN categories c ON c.id=a.category_id ${whereSql}
+       ${order} LIMIT ? OFFSET ?`,
+      [...params,...orderParams,p.limit,p.offset]
+    ) as [mysql.RowDataPacket[],mysql.FieldPacket[]];
+    const total=countRows[0].total;
+    res.json({data:rows.map(publicArticle),pagination:{page:p.page,limit:p.limit,total,total_pages:Math.ceil(total/p.limit)}});
+  } catch {
+    res.status(503).json({error:"Database tidak tersedia, coba beberapa saat lagi"});
+  }
+});
+
+app.get("/api/articles/:slug", async (req,res)=>{
+  try {
+    const [rows]=await pool.query(
+      `SELECT a.*,c.id AS category_id,c.name AS category_name,c.slug AS category_slug
+       FROM articles a LEFT JOIN categories c ON c.id=a.category_id
+       WHERE a.slug=? AND a.status='published'`,
+      [req.params.slug]
+    ) as [mysql.RowDataPacket[],mysql.FieldPacket[]];
+    if(!rows.length){res.status(404).json({error:"Artikel tidak ditemukan"});return;}
+    res.json(publicArticle(rows[0]));
+  } catch {
+    res.status(503).json({error:"Database tidak tersedia, coba beberapa saat lagi"});
+  }
+});
+
 app.use("/api/admin", createAdminRouter(pool));
 
-app.use((_req, res) => {
-  res.status(404).json({ error: "Rute tidak ditemukan" });
+app.use((_req,res)=>res.status(404).json({error:"Rute tidak ditemukan"}));
+app.use((err:unknown,_req:express.Request,res:express.Response,_next:express.NextFunction)=>{
+  if(err instanceof SyntaxError){res.status(400).json({error:"Body JSON tidak valid"});return;}
+  if(typeof err==="object"&&err!==null&&(err as {status?:number}).status===413){res.status(400).json({error:"Ukuran body terlalu besar"});return;}
+  res.status(500).json({error:"Terjadi kesalahan pada server"});
 });
 
-app.use((err: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
-  if (err instanceof SyntaxError) {
-    res.status(400).json({ error: "Body JSON tidak valid" });
-    return;
-  }
-  if (typeof err === "object" && err !== null &&
-      (err as { status?: number }).status === 413) {
-    res.status(400).json({ error: "Ukuran body JSON terlalu besar" });
-    return;
-  }
-  res.status(500).json({ error: "Terjadi kesalahan pada server" });
-});
-
-const PORT = process.env.PORT ?? 4000;
-app.listen(PORT, () => {
-  console.log(`API running on http://localhost:${PORT}`);
-});
+const PORT=process.env.PORT??4000;
+app.listen(PORT,()=>console.log(`API running on http://localhost:${PORT}`));

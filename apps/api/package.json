@@ -6,7 +6,8 @@
     "dev": "ts-node-dev --respawn src/index.ts",
     "build": "tsc",
     "start": "node dist/index.js",
-    "seed:admin": "ts-node-dev --respawn src/seed-admin.ts"
+    "seed:admin": "ts-node-dev --respawn src/seed-admin.ts",
+    "migrate": "node migrations/migrate.js"
   },
   "dependencies": {
     "@types/bcryptjs": "^2.4.6",
