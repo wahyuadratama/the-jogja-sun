@@ -7,6 +7,8 @@ import fs from "fs";
 import crypto from "crypto";
 import mysql from "mysql2/promise";
 import { AuthRequest, createAuthMiddleware, requireAdmin } from "../middleware/auth";
+import { getVideoStoragePaths, isUuid, safeFinalPath } from "../lib/video-storage";
+import { streamMp4 } from "../lib/video-stream";
 
 const loginAttempts = new Map<string, { count: number; resetTime: number }>();
 
@@ -14,6 +16,7 @@ export function createAdminRouter(pool: mysql.Pool): Router {
   const router = Router();
   const auth = createAuthMiddleware(pool);
   const uploadsDir = path.join(process.cwd(), "uploads");
+  const videoStorage = getVideoStoragePaths();
   if (!fs.existsSync(uploadsDir)) fs.mkdirSync(uploadsDir, { recursive: true });
   const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 2 * 1024 * 1024 } });
 
@@ -124,6 +127,43 @@ export function createAdminRouter(pool: mysql.Pool): Router {
   });
 
   router.use(auth);
+
+  router.get("/articles/:id/video", async (req: AuthRequest, res: Response) => {
+    const id=Number(req.params.id);
+    if(!Number.isInteger(id)||id<1){res.status(400).json({error:"ID artikel tidak valid"});return;}
+    try {
+      const [rows]=await pool.query(
+        "SELECT video_source_type,video_file_path FROM articles WHERE id=? AND content_type='video'",
+        [id]
+      ) as [mysql.RowDataPacket[],mysql.FieldPacket[]];
+      if(!rows.length||rows[0].video_source_type!=="upload"||!rows[0].video_file_path){
+        res.status(404).json({error:"Video upload tidak ditemukan"});return;
+      }
+      const filePath=safeFinalPath(videoStorage.root,rows[0].video_file_path);
+      if(!filePath){res.status(404).json({error:"Video tidak ditemukan"});return;}
+      await streamMp4(filePath,req,res,false);
+    }catch{
+      res.status(503).json({error:"Database tidak tersedia, coba beberapa saat lagi"});
+    }
+  });
+  router.head("/articles/:id/video", async (req: AuthRequest, res: Response) => {
+    const id=Number(req.params.id);
+    if(!Number.isInteger(id)||id<1){res.status(400).json({error:"ID artikel tidak valid"});return;}
+    try {
+      const [rows]=await pool.query(
+        "SELECT video_source_type,video_file_path FROM articles WHERE id=? AND content_type='video'",
+        [id]
+      ) as [mysql.RowDataPacket[],mysql.FieldPacket[]];
+      if(!rows.length||rows[0].video_source_type!=="upload"||!rows[0].video_file_path){
+        res.status(404).json({error:"Video upload tidak ditemukan"});return;
+      }
+      const filePath=safeFinalPath(videoStorage.root,rows[0].video_file_path);
+      if(!filePath){res.status(404).json({error:"Video tidak ditemukan"});return;}
+      await streamMp4(filePath,req,res,false);
+    }catch{
+      res.status(503).json({error:"Database tidak tersedia, coba beberapa saat lagi"});
+    }
+  });
 
   router.get("/me", async (req: AuthRequest, res: Response) => {
     const [rows] = await pool.query(
@@ -290,7 +330,24 @@ export function createAdminRouter(pool: mysql.Pool): Router {
     const [categoryRows] = await pool.query(
       "SELECT c.id,c.slug,c.name,COUNT(a.id) AS count FROM categories c LEFT JOIN articles a ON a.category_id=c.id GROUP BY c.id,c.slug,c.name ORDER BY c.sort_order,c.name"
     );
-    res.json({ by_status: statusRows, by_content_type: typeRows, by_category: categoryRows });
+    const [storageRows] = await pool.query(
+      "SELECT status,COUNT(*) AS count,COALESCE(SUM(size_bytes),0) AS bytes FROM video_uploads GROUP BY status"
+    ) as [mysql.RowDataPacket[], mysql.FieldPacket[]];
+    const usedBytes=storageRows
+      .filter((row)=>["uploading","completed","attached"].includes(row.status))
+      .reduce((total,row)=>total+Number(row.bytes),0);
+    const quotaBytes=videoStorage.quotaBytes;
+    res.json({
+      by_status: statusRows,
+      by_content_type: typeRows,
+      by_category: categoryRows,
+      video_storage:{
+        used_bytes:usedBytes,
+        quota_bytes:quotaBytes,
+        available_bytes:Math.max(0,quotaBytes-usedBytes),
+        assets_by_status:storageRows.map((row)=>({status:row.status,count:Number(row.count),bytes:Number(row.bytes)})),
+      },
+    });
   });
 
   router.get("/articles", async (req: AuthRequest, res: Response) => {
@@ -340,6 +397,10 @@ export function createAdminRouter(pool: mysql.Pool): Router {
     if(body.status!==undefined&&body.status!=="draft"&&body.status!=="published"){res.status(400).json({error:"Status hanya boleh 'draft' atau 'published'"});return;}
     const contentType=body.content_type??"article";
     if(contentType!=="article"&&contentType!=="video"){res.status(400).json({error:"Tipe konten tidak valid"});return;}
+    const trustedVideoFields=["video_file_path","video_mime_type","video_size_bytes","video_duration_seconds","video_width","video_height","video_external_id","video_provider"];
+    if(trustedVideoFields.some((key)=>Object.prototype.hasOwnProperty.call(body,key))){
+      res.status(400).json({error:"Metadata file video hanya boleh ditetapkan server"});return;
+    }
     if(body.category_id===undefined&&!body.category){res.status(400).json({error:"Kategori wajib diisi"});return;}
     let categoryId: number|null=null;
     if(body.category_id!==undefined){
@@ -356,27 +417,72 @@ export function createAdminRouter(pool: mysql.Pool): Router {
       if(!categoryRows.length||categoryRows[0].is_active!==1){res.status(400).json({error:"Kategori tidak valid atau tidak aktif"});return;}
       const cat=categoryRows[0]; categoryId=cat.id;
       let videoSource:null|"embed"|"upload"=null,provider:null|"youtube"=null,externalId:string|null=null;
+      let uploadId:string|null=null;
+      let videoFilePath:string|null=null,videoMimeType:string|null=null,videoSizeBytes:number|null=null;
+      let videoDuration:number|null=null,videoWidth:number|null=null,videoHeight:number|null=null;
       if(contentType==="article"){
-        if(body.video_url!==undefined||body.video_source_type!==undefined||body.video_external_id!==undefined){res.status(400).json({error:"Field video tidak boleh dikirim untuk artikel"});return;}
+        if(["video_url","video_source_type","video_external_id","video_provider","video_upload_id"].some((key)=>Object.prototype.hasOwnProperty.call(body,key))){res.status(400).json({error:"Field video tidak boleh dikirim untuk artikel"});return;}
       }else{
-        if(body.video_source_type==="upload"){res.status(400).json({error:"Upload video belum tersedia pada tahap ini"});return;}
-        if(body.video_source_type!==undefined&&body.video_source_type!=="embed"){res.status(400).json({error:"Sumber video tidak valid"});return;}
-        externalId=parseYouTubeUrl(body.video_url);
-        if(!externalId){res.status(400).json({error:"URL YouTube tidak valid"});return;}
-        videoSource="embed";provider="youtube";
+        if(body.video_source_type==="upload"){
+          if(body.video_url!==undefined||body.video_external_id!==undefined||body.video_provider!==undefined){res.status(400).json({error:"Field embed tidak boleh digabung dengan upload"});return;}
+          if(typeof body.video_upload_id!=="string"||!isUuid(body.video_upload_id)){res.status(400).json({error:"video_upload_id tidak valid"});return;}
+          uploadId=body.video_upload_id;
+          videoSource="upload";
+        }else if(body.video_source_type==="embed"){
+          if(body.video_upload_id!==undefined||body.video_file_path!==undefined){res.status(400).json({error:"Field upload tidak boleh digabung dengan embed"});return;}
+          externalId=parseYouTubeUrl(body.video_url);
+          if(!externalId){res.status(400).json({error:"URL YouTube tidak valid"});return;}
+          videoSource="embed";provider="youtube";
+        }else{res.status(400).json({error:"Sumber video wajib embed atau upload"});return;}
       }
       const status=body.status??"draft";
+      if(contentType==="video"&&videoSource==="upload"&&status==="published"&&(typeof body.cover_url!=="string"||!body.cover_url.trim())){
+        res.status(400).json({error:"Video upload published wajib memiliki poster pada cover_url"});return;
+      }
       const slug=await uniqueSlug(pool,toSlug(body.title));
       let publishedAt:null|string=null;
       if(status==="published"){publishedAt=typeof body.published_at==="string"&&body.published_at?body.published_at:getWIBDateTime();}
       const authorName=req.adminName||req.adminEmail||"";
-      const [result]=await pool.query(
-        `INSERT INTO articles (slug,title,excerpt,content,category,category_id,author_id,author,cover_url,alt_text,published_at,status,content_type,
-         video_source_type,video_provider,video_external_id)
-         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-        [slug,body.title.trim(),body.excerpt??null,body.content??null,cat.name,categoryId,req.adminId,authorName,body.cover_url??null,body.alt_text??null,publishedAt,status,contentType,videoSource,provider,externalId]
-      ) as [mysql.ResultSetHeader,mysql.FieldPacket[]];
-      res.status(201).json({id:result.insertId,slug});
+      const connection=await pool.getConnection();
+      let insertedId:number;
+      try{
+        await connection.beginTransaction();
+        if(uploadId){
+          const [assetRows]=await connection.query("SELECT * FROM video_uploads WHERE id=? FOR UPDATE",[uploadId]) as [mysql.RowDataPacket[],mysql.FieldPacket[]];
+          if(!assetRows.length||assetRows[0].status!=="completed"||assetRows[0].article_id!==null){
+            await connection.rollback();res.status(400).json({error:"Aset video harus completed dan belum terpasang"});return;
+          }
+          const asset=assetRows[0];
+          if(asset.owner_id!==req.adminId&&req.adminRole!=="admin"){
+            await connection.rollback();res.status(403).json({error:"Aset video milik pengguna lain"});return;
+          }
+          const finalPath=typeof asset.final_path==="string"?safeFinalPath(videoStorage.root,asset.final_path):null;
+          if(!finalPath||asset.mime_type!=="video/mp4"||!fs.existsSync(finalPath)){
+            await connection.rollback();res.status(400).json({error:"File aset video tidak tersedia"});return;
+          }
+          videoFilePath=asset.final_path;videoMimeType=asset.mime_type;videoSizeBytes=Number(asset.size_bytes);
+          videoDuration=asset.duration_seconds;videoWidth=asset.width;videoHeight=asset.height;
+        }
+        const [result]=await connection.query(
+          `INSERT INTO articles (slug,title,excerpt,content,category,category_id,author_id,author,cover_url,alt_text,published_at,status,content_type,
+           video_source_type,video_provider,video_external_id,video_file_path,video_mime_type,video_size_bytes,video_duration_seconds,video_width,video_height)
+           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+          [slug,body.title.trim(),body.excerpt??null,body.content??null,cat.name,categoryId,req.adminId,authorName,body.cover_url??null,body.alt_text??null,publishedAt,status,contentType,
+            videoSource,provider,externalId,videoFilePath,videoMimeType,videoSizeBytes,videoDuration,videoWidth,videoHeight]
+        ) as [mysql.ResultSetHeader,mysql.FieldPacket[]];
+        insertedId=result.insertId;
+        if(uploadId){
+          const [attached]=await connection.query("UPDATE video_uploads SET status='attached',article_id=? WHERE id=? AND status='completed' AND article_id IS NULL",[insertedId,uploadId]) as [mysql.ResultSetHeader,mysql.FieldPacket[]];
+          if(attached.affectedRows!==1)throw new Error("Aset video berubah selama pemasangan");
+        }
+        await connection.commit();
+      }catch(error){
+        await connection.rollback();
+        throw error;
+      }finally{
+        connection.release();
+      }
+      res.status(201).json({id:insertedId!,slug});
     }catch(error:unknown){
       if(typeof error==="object"&&error!==null&&(error as {code?:string}).code==="ER_DUP_ENTRY"){res.status(409).json({error:"Slug artikel sudah digunakan"});return;}
       res.status(503).json({error:"Database tidak tersedia, coba beberapa saat lagi"});
@@ -395,6 +501,10 @@ export function createAdminRouter(pool: mysql.Pool): Router {
     const existing=rows[0];const body=req.body??{};if(!Object.keys(body).length){res.status(400).json({error:"Tidak ada field yang diubah"});return;}
     if(body.status!==undefined&&body.status!=="draft"&&body.status!=="published"){res.status(400).json({error:"Status hanya boleh 'draft' atau 'published'"});return;}
     if(body.author_id!==undefined&&req.adminRole!=="admin"){res.status(403).json({error:"Editor tidak boleh mengubah author_id"});return;}
+    if(body.content_type!==undefined&&body.content_type!==existing.content_type){res.status(400).json({error:"Tipe konten tidak boleh diubah"});return;}
+    if(["video_file_path","video_mime_type","video_size_bytes","video_duration_seconds","video_width","video_height","video_external_id","video_provider"].some((key)=>Object.prototype.hasOwnProperty.call(body,key))){
+      res.status(400).json({error:"Metadata video hanya boleh ditetapkan server"});return;
+    }
     const fields:string[]=[];const values:unknown[]=[];
     for(const key of ["title","excerpt","content","cover_url","alt_text","status","published_at"]){if(body[key]!==undefined){fields.push(`${key}=?`);values.push(body[key]);}}
     if(body.category_id!==undefined||body.category!==undefined){
@@ -409,24 +519,144 @@ export function createAdminRouter(pool: mysql.Pool): Router {
       if(!admins.length){res.status(400).json({error:"author_id tidak valid"});return;}
       fields.push("author_id=?");values.push(authorId);
     }
-    if(existing.content_type==="article"&&body.video_url!==undefined){res.status(400).json({error:"Field video tidak boleh dikirim untuk artikel"});return;}
-    if(body.content_type!==undefined&&body.content_type!==existing.content_type){res.status(400).json({error:"Tipe konten tidak boleh diubah"});return;}
+    let newUploadId:string|null=null;
+    let switchingToEmbed=false;
+    let oldUploadId:string|null=null;
+    let oldFinalPath:string|null=null;
+    const hasVideoFields=["video_source_type","video_url","video_upload_id"].some((key)=>Object.prototype.hasOwnProperty.call(body,key));
+    if(existing.content_type==="article"&&hasVideoFields){res.status(400).json({error:"Field video tidak boleh dikirim untuk artikel"});return;}
     if(existing.content_type==="video"){
-      if(body.video_source_type==="upload"){res.status(400).json({error:"Upload video belum tersedia pada tahap ini"});return;}
-      if(body.video_url!==undefined){const id=parseYouTubeUrl(body.video_url);if(!id){res.status(400).json({error:"URL YouTube tidak valid"});return;}fields.push("video_provider=?","video_external_id=?","video_source_type=?");values.push("youtube",id,"embed");}
+      if(body.video_source_type==="upload"||body.video_upload_id!==undefined){
+        if(body.video_source_type!=="upload"||typeof body.video_upload_id!=="string"||!isUuid(body.video_upload_id)){
+          res.status(400).json({error:"video_source_type upload dan video_upload_id valid wajib dikirim bersama"});return;
+        }
+        if(body.video_url!==undefined){res.status(400).json({error:"Field embed tidak boleh digabung dengan upload"});return;}
+        newUploadId=body.video_upload_id;
+        fields.push("video_source_type=?","video_provider=NULL","video_external_id=NULL");
+        values.push("upload");
+      }else if(body.video_source_type==="embed"||body.video_url!==undefined){
+        if(body.video_source_type!==undefined&&body.video_source_type!=="embed"){res.status(400).json({error:"Sumber video tidak valid"});return;}
+        const externalId=parseYouTubeUrl(body.video_url);
+        if(!externalId){res.status(400).json({error:"URL YouTube valid wajib dikirim untuk sumber embed"});return;}
+        fields.push("video_source_type=?","video_provider=?","video_external_id=?","video_file_path=NULL","video_mime_type=NULL","video_size_bytes=NULL","video_duration_seconds=NULL","video_width=NULL","video_height=NULL");
+        values.push("embed","youtube",externalId);
+        switchingToEmbed=true;
+      }else if(body.video_source_type!==undefined){
+        res.status(400).json({error:"Sumber video tidak valid"});return;
+      }
+    }
+    const nextStatus=body.status??existing.status;
+    const nextCover=body.cover_url!==undefined?body.cover_url:existing.cover_url;
+    const nextSource=body.video_source_type??(newUploadId?"upload":existing.video_source_type);
+    if(existing.content_type==="video"&&nextStatus==="published"&&nextSource==="upload"&&(typeof nextCover!=="string"||!nextCover.trim())){
+      res.status(400).json({error:"Video upload published wajib memiliki poster pada cover_url"});return;
     }
     if(body.status==="published"&&existing.status==="draft"&&!body.published_at){fields.push("published_at=?");values.push(getWIBDateTime());}
     if(!fields.length){res.status(400).json({error:"Tidak ada field yang diubah"});return;}
-    values.push(id);await pool.query(`UPDATE articles SET ${fields.join(",")} WHERE id=?`,values);res.json({ok:true});
+
+    let connection:mysql.PoolConnection|undefined;
+    try{
+      connection=await pool.getConnection();
+      await connection.beginTransaction();
+      const [lockedRows]=await connection.query("SELECT * FROM articles WHERE id=? FOR UPDATE",[id]) as [mysql.RowDataPacket[],mysql.FieldPacket[]];
+      if(!lockedRows.length){await connection.rollback();res.status(404).json({error:"Artikel tidak ditemukan"});return;}
+      const locked=lockedRows[0];
+      if(locked.content_type!==existing.content_type){await connection.rollback();res.status(409).json({error:"Artikel berubah selama pembaruan"});return;}
+      const [oldAssets]=await connection.query(
+        "SELECT id,final_path FROM video_uploads WHERE article_id=? AND status='attached' FOR UPDATE",[id]
+      ) as [mysql.RowDataPacket[],mysql.FieldPacket[]];
+      const oldAsset=oldAssets[0];
+      if(newUploadId){
+        const [assetRows]=await connection.query("SELECT * FROM video_uploads WHERE id=? FOR UPDATE",[newUploadId]) as [mysql.RowDataPacket[],mysql.FieldPacket[]];
+        if(!assetRows.length||assetRows[0].status!=="completed"||assetRows[0].article_id!==null){
+          await connection.rollback();res.status(400).json({error:"Aset video harus completed dan belum terpasang"});return;
+        }
+        const asset=assetRows[0];
+        if(asset.owner_id!==req.adminId&&req.adminRole!=="admin"){
+          await connection.rollback();res.status(403).json({error:"Aset video milik pengguna lain"});return;
+        }
+        const finalPath=typeof asset.final_path==="string"?safeFinalPath(videoStorage.root,asset.final_path):null;
+        if(!finalPath||asset.mime_type!=="video/mp4"||!fs.existsSync(finalPath)){
+          await connection.rollback();res.status(400).json({error:"File aset video tidak tersedia"});return;
+        }
+        fields.push("video_file_path=?","video_mime_type=?","video_size_bytes=?","video_duration_seconds=?","video_width=?","video_height=?");
+        values.push(asset.final_path,asset.mime_type,Number(asset.size_bytes),asset.duration_seconds,asset.width,asset.height);
+        const [attached]=await connection.query("UPDATE video_uploads SET status='attached',article_id=? WHERE id=? AND status='completed' AND article_id IS NULL",[id,newUploadId]) as [mysql.ResultSetHeader,mysql.FieldPacket[]];
+        if(attached.affectedRows!==1)throw new Error("Aset video berubah selama pemasangan");
+      }
+      // Aset lama hanya dilepas bila sumber video diganti (ke embed atau upload baru).
+      // Update tanpa field video (mis. publish/edit judul) harus mempertahankan aset terpasang.
+      if(oldAsset&&(switchingToEmbed||(newUploadId&&oldAsset.id!==newUploadId))){
+        oldUploadId=oldAsset.id;
+        oldFinalPath=oldAsset.final_path;
+        await connection.query("UPDATE video_uploads SET status='completed',article_id=NULL WHERE id=? AND article_id=?",[oldUploadId,id]);
+      }
+      values.push(id);
+      await connection.query(`UPDATE articles SET ${fields.join(",")} WHERE id=?`,values);
+      await connection.commit();
+    }catch{
+      if(connection)await connection.rollback();
+      res.status(503).json({error:"Database tidak tersedia, coba beberapa saat lagi"});return;
+    }finally{
+      connection?.release();
+    }
+    let cleanupPending=false;
+    if(oldUploadId){
+      try{
+        if(oldFinalPath){
+          const oldPath=safeFinalPath(videoStorage.root,oldFinalPath);
+          if(!oldPath)throw new Error("Unsafe video path");
+          await fs.promises.rm(oldPath,{force:true});
+        }
+        await pool.query("DELETE FROM video_uploads WHERE id=? AND status='completed' AND article_id IS NULL",[oldUploadId]);
+      }catch{
+        cleanupPending=true;
+        console.error(`Video cleanup pending for upload ${oldUploadId}`);
+      }
+    }
+    res.json({ok:true,cleanup_pending:cleanupPending});
   });
 
   router.delete("/articles/:id", async (req:AuthRequest,res:Response)=>{
     const id=Number(req.params.id);if(!Number.isInteger(id)||id<1){res.status(400).json({error:"ID artikel tidak valid"});return;}
-    const [rows]=await pool.query("SELECT id,status,author_id FROM articles WHERE id=?",[id]) as [mysql.RowDataPacket[],mysql.FieldPacket[]];
-    if(!rows.length){res.status(404).json({error:"Artikel tidak ditemukan"});return;}
-    const article=rows[0];
-    if(req.adminRole==="editor"&&(!(article.status==="draft"&&article.author_id===req.adminId))){res.status(403).json({error:"Editor hanya boleh menghapus draf miliknya sendiri"});return;}
-    await pool.query("DELETE FROM articles WHERE id=?",[id]);res.json({ok:true});
+    let connection:mysql.PoolConnection|undefined;
+    let uploadId:string|null=null;
+    let finalPath:string|null=null;
+    try{
+      connection=await pool.getConnection();
+      await connection.beginTransaction();
+      const [rows]=await connection.query("SELECT id,status,author_id FROM articles WHERE id=? FOR UPDATE",[id]) as [mysql.RowDataPacket[],mysql.FieldPacket[]];
+      if(!rows.length){await connection.rollback();res.status(404).json({error:"Artikel tidak ditemukan"});return;}
+      const article=rows[0];
+      if(req.adminRole==="editor"&&(!(article.status==="draft"&&article.author_id===req.adminId))){
+        await connection.rollback();res.status(403).json({error:"Editor hanya boleh menghapus draf miliknya sendiri"});return;
+      }
+      const [assets]=await connection.query("SELECT id,final_path FROM video_uploads WHERE article_id=? AND status='attached' FOR UPDATE",[id]) as [mysql.RowDataPacket[],mysql.FieldPacket[]];
+      if(assets.length){uploadId=assets[0].id;finalPath=assets[0].final_path;}
+      await connection.query("DELETE FROM articles WHERE id=?",[id]);
+      if(uploadId)await connection.query("UPDATE video_uploads SET status='completed',article_id=NULL WHERE id=?",[uploadId]);
+      await connection.commit();
+    }catch{
+      if(connection)await connection.rollback();
+      res.status(503).json({error:"Database tidak tersedia, coba beberapa saat lagi"});return;
+    }finally{
+      connection?.release();
+    }
+    let cleanupPending=false;
+    if(uploadId){
+      try{
+        if(finalPath){
+          const safePath=safeFinalPath(videoStorage.root,finalPath);
+          if(!safePath)throw new Error("Unsafe video path");
+          await fs.promises.rm(safePath,{force:true});
+        }
+        await pool.query("DELETE FROM video_uploads WHERE id=? AND status='completed' AND article_id IS NULL",[uploadId]);
+      }catch{
+        cleanupPending=true;
+        console.error(`Video cleanup pending for upload ${uploadId}`);
+      }
+    }
+    res.json({ok:true,cleanup_pending:cleanupPending});
   });
 
   return router;

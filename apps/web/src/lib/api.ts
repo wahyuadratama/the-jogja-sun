@@ -1,47 +1,218 @@
-import { seedArticles, Article } from "@/data/seed-articles";
+import { seedArticles, Article, ArticleVideo } from "@/data/seed-articles";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000";
 
-export async function getArticles(category?: string): Promise<{ articles: Article[]; fromFallback: boolean }> {
+export interface Pagination {
+  page: number;
+  limit: number;
+  total: number;
+  total_pages: number;
+}
+
+export interface GetArticlesOptions {
+  category?: string;
+  q?: string;
+  content_type?: "article" | "video";
+  page?: number;
+  limit?: number;
+}
+
+export interface GetArticlesResult {
+  articles: Article[];
+  pagination: Pagination;
+  fromFallback: boolean;
+}
+
+export interface Category {
+  id: number;
+  slug: string;
+  name: string;
+  article_count?: number;
+}
+
+interface RawCategory {
+  id?: number;
+  name?: string | null;
+  slug?: string | null;
+}
+
+interface RawArticle {
+  id: number;
+  slug: string;
+  title: string;
+  excerpt?: string | null;
+  content?: string | null;
+  category?: RawCategory | string | null;
+  category_id?: number | null;
+  category_name?: string | null;
+  category_slug?: string | null;
+  cover_url?: string | null;
+  alt_text?: string | null;
+  author?: string | null;
+  author_id?: number | null;
+  published_at?: string | null;
+  content_type?: string | null;
+  video?: {
+    source_type?: string | null;
+    provider?: string | null;
+    external_id?: string | null;
+    embed_url?: string | null;
+    stream_url?: string | null;
+  } | null;
+}
+
+export function slugify(text: string): string {
+  return text
+    .toLowerCase()
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9\s-]/g, "")
+    .trim()
+    .replace(/\s+/g, "-");
+}
+
+// Cover/stream_url dari API berupa path relatif (mis. "/uploads/...").
+// Ubah menjadi URL absolut agar bisa dimuat browser dari origin web,
+// kecuali aset lokal web sendiri ("/images/...") yang dibiarkan relatif.
+function absolutize(path: string | null | undefined): string {
+  if (!path) return "";
+  if (/^https?:\/\//i.test(path)) return path;
+  if (path.startsWith("/images/")) return path;
+  return `${API_URL}${path.startsWith("/") ? "" : "/"}${path}`;
+}
+
+function normalizeArticle(raw: RawArticle): Article {
+  const categoryName =
+    typeof raw.category === "object" && raw.category !== null
+      ? raw.category.name ?? ""
+      : typeof raw.category === "string"
+        ? raw.category
+        : raw.category_name ?? "";
+
+  const categorySlug =
+    (typeof raw.category === "object" && raw.category !== null ? raw.category.slug : undefined) ??
+    raw.category_slug ??
+    (categoryName ? slugify(categoryName) : undefined);
+
+  let video: ArticleVideo | null = null;
+  if (raw.video) {
+    video = {
+      source_type: raw.video.source_type === "upload" ? "upload" : "embed",
+      provider: raw.video.provider ?? null,
+      external_id: raw.video.external_id ?? null,
+      embed_url: raw.video.embed_url ? absolutize(raw.video.embed_url) : null,
+      stream_url: raw.video.stream_url ? absolutize(raw.video.stream_url) : null,
+    };
+  }
+
+  return {
+    id: raw.id,
+    slug: raw.slug,
+    title: raw.title,
+    excerpt: raw.excerpt ?? "",
+    content: raw.content ?? undefined,
+    category: categoryName,
+    category_slug: categorySlug ?? undefined,
+    cover_url: absolutize(raw.cover_url),
+    alt_text: raw.alt_text ?? "",
+    author: raw.author ?? "",
+    author_id: raw.author_id ?? null,
+    published_at: raw.published_at ?? "",
+    content_type: raw.content_type === "video" ? "video" : "article",
+    video,
+  };
+}
+
+export async function getArticles(
+  categoryOrOptions?: string | GetArticlesOptions,
+): Promise<GetArticlesResult> {
+  const options: GetArticlesOptions =
+    typeof categoryOrOptions === "string"
+      ? { category: categoryOrOptions }
+      : categoryOrOptions ?? {};
+
+  const page = options.page ?? 1;
+  const limit = options.limit ?? 20;
+
   try {
-    const url = category
-      ? `${API_URL}/api/articles?category=${encodeURIComponent(category)}`
-      : `${API_URL}/api/articles`;
-    const res = await fetch(url, { next: { revalidate: 60 } });
+    const params = new URLSearchParams();
+    if (options.category) params.set("category", options.category);
+    if (options.q) params.set("q", options.q);
+    if (options.content_type) params.set("content_type", options.content_type);
+    params.set("page", String(page));
+    params.set("limit", String(limit));
+
+    const res = await fetch(`${API_URL}/api/articles?${params.toString()}`, {
+      next: { revalidate: 60 },
+    });
     if (!res.ok) throw new Error(`API error ${res.status}`);
     const data = await res.json();
-    return { articles: data, fromFallback: false };
+
+    // Kontrak Tahap 2A+: envelope { data, pagination }.
+    // Array langsung hanya diterima sebagai kompatibilitas mundur.
+    const rows: RawArticle[] = Array.isArray(data) ? data : data.data ?? [];
+    const pagination: Pagination = Array.isArray(data)
+      ? { page, limit, total: rows.length, total_pages: Math.ceil(rows.length / limit) || 1 }
+      : data.pagination ?? { page, limit, total: rows.length, total_pages: 1 };
+
+    return { articles: rows.map(normalizeArticle), pagination, fromFallback: false };
   } catch {
-    const fallback = category
-      ? seedArticles.filter((a) => a.category.toLowerCase() === category.toLowerCase())
-      : seedArticles;
-    return { articles: fallback, fromFallback: true };
+    let fallback = seedArticles;
+    if (options.category) {
+      const wanted = slugify(options.category);
+      fallback = fallback.filter((a) => slugify(a.category) === wanted);
+    }
+    if (options.content_type) {
+      fallback = fallback.filter((a) => (a.content_type ?? "article") === options.content_type);
+    }
+    if (options.q) {
+      const q = options.q.toLowerCase();
+      fallback = fallback.filter((a) =>
+        `${a.title} ${a.excerpt} ${a.content ?? ""} ${a.author}`.toLowerCase().includes(q),
+      );
+    }
+    const total = fallback.length;
+    const start = (page - 1) * limit;
+    return {
+      articles: fallback.slice(start, start + limit),
+      pagination: { page, limit, total, total_pages: Math.ceil(total / limit) || 1 },
+      fromFallback: true,
+    };
   }
 }
 
 export async function getArticleBySlug(slug: string): Promise<Article | null> {
   try {
-    const res = await fetch(`${API_URL}/api/articles/${slug}`, { next: { revalidate: 60 } });
+    const res = await fetch(`${API_URL}/api/articles/${encodeURIComponent(slug)}`, {
+      next: { revalidate: 60 },
+    });
     if (res.status === 404) return null;
     if (!res.ok) throw new Error(`API error ${res.status}`);
-    return await res.json();
+    const data = (await res.json()) as RawArticle;
+    return normalizeArticle(data);
   } catch {
     return seedArticles.find((a) => a.slug === slug) ?? null;
   }
 }
 
-export async function getCategories(): Promise<{ id: number; slug: string; name: string }[]> {
+export async function getCategories(): Promise<Category[]> {
   try {
     const res = await fetch(`${API_URL}/api/categories`, { next: { revalidate: 3600 } });
     if (!res.ok) throw new Error(`API error ${res.status}`);
-    return await res.json();
+    const data = await res.json();
+    const rows = Array.isArray(data) ? data : data.data ?? [];
+    return rows.map((row: { id: number; slug: string; name: string; article_count?: number }) => ({
+      id: row.id,
+      slug: row.slug,
+      name: row.name,
+      article_count: row.article_count,
+    }));
   } catch {
     return [
       { id: 1, slug: "budaya", name: "Budaya" },
       { id: 2, slug: "wisata", name: "Wisata" },
       { id: 3, slug: "pendidikan", name: "Pendidikan" },
       { id: 4, slug: "umum", name: "Umum" },
-      { id: 5, slug: "video", name: "Video" },
     ];
   }
 }

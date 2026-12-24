@@ -4,6 +4,9 @@ import dotenv from "dotenv";
 import path from "path";
 import mysql from "mysql2/promise";
 import { createAdminRouter } from "./routes/admin";
+import { createVideoUploadRouter } from "./routes/video-uploads";
+import { getVideoStoragePaths, safeFinalPath } from "./lib/video-storage";
+import { streamMp4 } from "./lib/video-stream";
 
 dotenv.config();
 
@@ -28,7 +31,20 @@ app.use(cors({
   origin: (origin, callback) => callback(null, !origin || origin === frontendOrigin),
 }));
 app.use(express.json({ limit:"1mb" }));
-app.use("/uploads", express.static(path.join(process.cwd(),"uploads")));
+const videoStorage = getVideoStoragePaths();
+const publicUploadsRoot=path.resolve(process.cwd(),"uploads");
+const videoRelativeToPublic=path.relative(publicUploadsRoot,videoStorage.root);
+const blockedVideoPaths=["/uploads/videos"];
+if(!videoRelativeToPublic){
+  blockedVideoPaths.push("/uploads");
+}else if(videoRelativeToPublic!==".."&&!videoRelativeToPublic.startsWith(`..${path.sep}`)&&!path.isAbsolute(videoRelativeToPublic)){
+  const configuredPath=`/uploads/${videoRelativeToPublic.split(path.sep).join("/")}`;
+  if(!blockedVideoPaths.includes(configuredPath))blockedVideoPaths.push(configuredPath);
+}
+for(const blockedPath of blockedVideoPaths){
+  app.use(blockedPath,(_req,res)=>res.status(404).json({error:"File video tidak tersedia secara statis"}));
+}
+app.use("/uploads", express.static(publicUploadsRoot));
 
 const pool = mysql.createPool({
   host: process.env.DB_HOST,
@@ -37,7 +53,6 @@ const pool = mysql.createPool({
   password: process.env.DB_PASSWORD ?? "",
   database: process.env.DB_NAME,
 });
-
 function getPagination(req: express.Request): { page:number; limit:number; offset:number } | null {
   const page = req.query.page === undefined ? 1 : Number(req.query.page);
   const limit = req.query.limit === undefined ? 20 : Number(req.query.limit);
@@ -62,11 +77,13 @@ function publicArticle(row: mysql.RowDataPacket) {
   };
   if (row.content_type === "video") {
     result.video = {
+      source_type: row.video_source_type,
       provider: row.video_provider,
       external_id: row.video_external_id,
       embed_url: row.video_provider === "youtube" && row.video_external_id
         ? `https://www.youtube.com/embed/${row.video_external_id}`
         : null,
+      stream_url: row.video_source_type === "upload" ? `/api/articles/${row.slug}/video` : null,
     };
   }
   return result;
@@ -153,6 +170,26 @@ app.get("/api/articles/:slug", async (req,res)=>{
   }
 });
 
+async function streamPublishedVideo(slug: string, req: express.Request, res: express.Response): Promise<void> {
+  try {
+    const [rows]=await pool.query(
+      "SELECT video_source_type,video_file_path FROM articles WHERE slug=? AND status='published' AND content_type='video'",
+      [slug]
+    ) as [mysql.RowDataPacket[],mysql.FieldPacket[]];
+    if(!rows.length||rows[0].video_source_type!=="upload"||!rows[0].video_file_path){
+      res.status(404).json({error:"Video tidak ditemukan"});return;
+    }
+    const filePath=safeFinalPath(videoStorage.root,rows[0].video_file_path);
+    if(!filePath){res.status(404).json({error:"Video tidak ditemukan"});return;}
+    await streamMp4(filePath,req,res,true);
+  } catch {
+    res.status(503).json({error:"Database tidak tersedia, coba beberapa saat lagi"});
+  }
+}
+app.get("/api/articles/:slug/video", (req,res)=>streamPublishedVideo(req.params.slug,req,res));
+app.head("/api/articles/:slug/video", (req,res)=>streamPublishedVideo(req.params.slug,req,res));
+
+app.use("/api/admin/video-uploads", createVideoUploadRouter(pool));
 app.use("/api/admin", createAdminRouter(pool));
 
 app.use((_req,res)=>res.status(404).json({error:"Rute tidak ditemukan"}));

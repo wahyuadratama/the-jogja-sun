@@ -14,13 +14,17 @@ export default function HeroSection({ article }: HeroSectionProps) {
     >
       <Link href={`/artikel/${article.slug}`} style={{ textDecoration: "none" }}>
         <div className="relative w-full rounded-xl overflow-hidden" style={{ aspectRatio: "16/7" }}>
-          <Image
-            src={article.cover_url}
-            alt={article.alt_text}
-            fill
-            className="object-cover"
-            priority
-          />
+          {article.cover_url ? (
+            <Image
+              src={article.cover_url}
+              alt={article.alt_text}
+              fill
+              className="object-cover"
+              priority
+            />
+          ) : (
+            <div className="absolute inset-0" style={{ backgroundColor: "#472b12" }} aria-hidden="true" />
+          )}
           {/* Gradient overlay */}
           <div
             className="absolute inset-0"
@@ -36,6 +40,7 @@ export default function HeroSection({ article }: HeroSectionProps) {
               style={{ backgroundColor: "#e8590d", fontFamily: "var(--font-plus-jakarta-sans)" }}
             >
               {article.category.toUpperCase()}
+              {article.content_type === "video" ? " • VIDEO" : ""}
             </span>
             <h2
               className="text-white leading-tight mb-3"

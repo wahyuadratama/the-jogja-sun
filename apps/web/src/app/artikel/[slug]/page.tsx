@@ -2,7 +2,7 @@ import { notFound } from "next/navigation";
 import Image from "next/image";
 import Link from "next/link";
 import type { Metadata } from "next";
-import { getArticleBySlug } from "@/lib/api";
+import { getArticleBySlug, slugify } from "@/lib/api";
 
 interface Props {
   params: Promise<{ slug: string }>;
@@ -66,12 +66,20 @@ export default async function ArtikelDetailPage({ params }: Props) {
       >
         {/* Kategori badge */}
         <Link
-          href={`/kategori/${article.category.toLowerCase()}`}
+          href={`/kategori/${article.category_slug ?? slugify(article.category)}`}
           className="inline-block text-xs font-bold px-3 py-1 rounded mb-4 text-white"
           style={{ backgroundColor: "#e8590d", fontFamily: "var(--font-plus-jakarta-sans)" }}
         >
           {article.category.toUpperCase()}
         </Link>
+        {article.content_type === "video" && (
+          <span
+            className="inline-block text-xs font-bold px-3 py-1 rounded mb-4 ml-2 text-white"
+            style={{ backgroundColor: "#472b12", fontFamily: "var(--font-plus-jakarta-sans)" }}
+          >
+            VIDEO
+          </span>
+        )}
 
         {/* Judul */}
         <h1
@@ -96,19 +104,47 @@ export default async function ArtikelDetailPage({ params }: Props) {
           <time dateTime={article.published_at}>{formatDate(article.published_at)}</time>
         </div>
 
-        {/* Gambar utama */}
-        <div
-          className="relative w-full rounded-xl overflow-hidden mb-8"
-          style={{ aspectRatio: "16/9" }}
-        >
-          <Image
-            src={article.cover_url}
-            alt={article.alt_text}
-            fill
-            className="object-cover"
-            priority
-          />
-        </div>
+        {/* Video (embed YouTube / upload MP4) atau gambar utama */}
+        {article.content_type === "video" && article.video?.source_type === "embed" && article.video.embed_url ? (
+          <div
+            className="relative w-full rounded-xl overflow-hidden mb-8"
+            style={{ aspectRatio: "16/9", backgroundColor: "#000" }}
+          >
+            <iframe
+              src={article.video.embed_url}
+              title={article.title}
+              className="absolute inset-0 h-full w-full"
+              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+              allowFullScreen
+              loading="lazy"
+            />
+          </div>
+        ) : article.content_type === "video" && article.video?.source_type === "upload" && article.video.stream_url ? (
+          <div className="relative w-full rounded-xl overflow-hidden mb-8" style={{ aspectRatio: "16/9", backgroundColor: "#000" }}>
+            <video
+              className="absolute inset-0 h-full w-full"
+              controls
+              preload="metadata"
+              poster={article.cover_url || undefined}
+            >
+              <source src={article.video.stream_url} type="video/mp4" />
+              Browser Anda tidak mendukung pemutar video.
+            </video>
+          </div>
+        ) : article.cover_url ? (
+          <div
+            className="relative w-full rounded-xl overflow-hidden mb-8"
+            style={{ aspectRatio: "16/9" }}
+          >
+            <Image
+              src={article.cover_url}
+              alt={article.alt_text}
+              fill
+              className="object-cover"
+              priority
+            />
+          </div>
+        ) : null}
 
         {/* Isi artikel */}
         {article.content ? (
@@ -144,7 +180,7 @@ export default async function ArtikelDetailPage({ params }: Props) {
             className="w-10 h-10 rounded-full flex items-center justify-center text-white text-sm font-bold"
             style={{ backgroundColor: "#e8590d", fontFamily: "var(--font-plus-jakarta-sans)" }}
           >
-            {article.author.charAt(0)}
+            {(article.author || "?").charAt(0).toUpperCase()}
           </div>
           <div>
             <p

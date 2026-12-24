@@ -2,18 +2,28 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 
 const navItems = [
   { label: "Beranda", href: "/", active: true },
-  { label: "Budaya", href: "#" },
-  { label: "Wisata", href: "#" },
-  { label: "Pendidikan", href: "#" },
-  { label: "Umum", href: "#" },
-  { label: "Video", href: "#" },
+  { label: "Budaya", href: "/kategori/budaya" },
+  { label: "Wisata", href: "/kategori/wisata" },
+  { label: "Pendidikan", href: "/kategori/pendidikan" },
+  { label: "Umum", href: "/kategori/umum" },
+  { label: "Video", href: "/?type=video" },
 ];
 
 export default function Navbar() {
+  const router = useRouter();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [query, setQuery] = useState("");
+
+  const handleSearch = (e: React.FormEvent) => {
+    e.preventDefault();
+    const q = query.trim();
+    router.push(q ? `/?q=${encodeURIComponent(q)}` : "/");
+    setMenuOpen(false);
+  };
 
   return (
     <nav
@@ -44,9 +54,11 @@ export default function Navbar() {
         </div>
 
         {/* Search box */}
-        <div className="hidden md:flex items-center">
+        <form className="hidden md:flex items-center" onSubmit={handleSearch} role="search">
           <input
             type="text"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
             placeholder="Cari berita..."
             className="text-sm px-4 py-2 rounded-lg outline-none border border-gray-200"
             style={{
@@ -56,7 +68,7 @@ export default function Navbar() {
               width: "200px",
             }}
           />
-        </div>
+        </form>
 
         {/* Mobile hamburger */}
         <button
@@ -90,12 +102,16 @@ export default function Navbar() {
               {item.label}
             </Link>
           ))}
-          <input
-            type="text"
-            placeholder="Cari berita..."
-            className="text-sm px-4 py-2 rounded-lg outline-none border border-gray-200 mt-2"
-            style={{ backgroundColor: "#fff9f2", color: "#211c17" }}
-          />
+          <form onSubmit={handleSearch} role="search">
+            <input
+              type="text"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Cari berita..."
+              className="text-sm px-4 py-2 rounded-lg outline-none border border-gray-200 mt-2 w-full"
+              style={{ backgroundColor: "#fff9f2", color: "#211c17" }}
+            />
+          </form>
         </div>
       )}
     </nav>

@@ -62,6 +62,36 @@ CREATE TABLE IF NOT EXISTS articles (
   )
 );
 
+CREATE TABLE IF NOT EXISTS video_uploads (
+  id CHAR(36) NOT NULL PRIMARY KEY,
+  owner_id INT NOT NULL,
+  article_id INT NULL UNIQUE,
+  status ENUM('uploading','completed','attached','cancelled','expired') NOT NULL DEFAULT 'uploading',
+  original_filename VARCHAR(255) NOT NULL,
+  mime_type VARCHAR(100) NOT NULL,
+  size_bytes BIGINT UNSIGNED NOT NULL,
+  chunk_size INT UNSIGNED NOT NULL,
+  total_chunks INT UNSIGNED NOT NULL,
+  final_path VARCHAR(500) NULL,
+  sha256 CHAR(64) NULL,
+  duration_seconds INT UNSIGNED NULL,
+  width INT UNSIGNED NULL,
+  height INT UNSIGNED NULL,
+  video_codec VARCHAR(50) NULL,
+  audio_codec VARCHAR(50) NULL,
+  expires_at DATETIME NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  completed_at DATETIME NULL,
+  CONSTRAINT fk_video_upload_owner FOREIGN KEY (owner_id) REFERENCES admins(id),
+  CONSTRAINT fk_video_upload_article FOREIGN KEY (article_id) REFERENCES articles(id) ON DELETE SET NULL,
+  INDEX idx_video_upload_owner_status (owner_id, status),
+  INDEX idx_video_upload_status_expiry (status, expires_at),
+  INDEX idx_video_upload_completed (status, completed_at),
+  CONSTRAINT chk_video_upload_size CHECK (size_bytes > 0 AND size_bytes <= 209715200),
+  CONSTRAINT chk_video_upload_chunks CHECK (chunk_size >= 65536 AND total_chunks > 0)
+);
+
 INSERT IGNORE INTO categories (slug, name, sort_order, is_active) VALUES
   ('budaya','Budaya',10,TRUE),
   ('wisata','Wisata',20,TRUE),

@@ -7,7 +7,9 @@
     "build": "tsc",
     "start": "node dist/index.js",
     "seed:admin": "ts-node-dev --respawn src/seed-admin.ts",
-    "migrate": "node migrations/migrate.js"
+    "migrate": "node migrations/migrate.js",
+    "cleanup:video-uploads": "node scripts/cleanup-video-uploads.js",
+    "test:mp4": "npm run build && node scripts/test-mp4-parser.js"
   },
   "dependencies": {
     "@types/bcryptjs": "^2.4.6",

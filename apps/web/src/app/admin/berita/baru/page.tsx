@@ -3,23 +3,30 @@
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { createArticle, uploadCover } from "@/lib/admin-api";
+import { createArticle, uploadCover, uploadVideoFile } from "@/lib/admin-api";
 import { getCategories as getPublicCategories } from "@/lib/api";
 
 export default function AdminBeritaBaruPage() {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [videoUploading, setVideoUploading] = useState(false);
+  const [videoProgress, setVideoProgress] = useState(0);
   const [categories, setCategories] = useState<{ id: number; slug: string; name: string }[]>([]);
   const [form, setForm] = useState({
     title: "",
     excerpt: "",
     content: "",
     category: "",
+    category_id: 0,
     cover_url: "",
     alt_text: "",
     author: "",
     status: "draft" as "draft" | "published",
+    content_type: "article" as "article" | "video",
+    video_source_type: "embed" as "embed" | "upload",
+    video_url: "",
+    video_upload_id: "",
   });
 
   useEffect(() => {
@@ -30,15 +37,18 @@ export default function AdminBeritaBaruPage() {
     try {
       const data = await getPublicCategories();
       setCategories(data);
-      if (data.length > 0) setForm((f) => ({ ...f, category: data[0].name }));
+      if (data.length > 0) {
+        setForm((f) => ({ ...f, category: data[0].name, category_id: data[0].id }));
+      }
     } catch {
-      setCategories([
+      const fallback = [
         { id: 1, slug: "budaya", name: "Budaya" },
         { id: 2, slug: "wisata", name: "Wisata" },
         { id: 3, slug: "pendidikan", name: "Pendidikan" },
         { id: 4, slug: "umum", name: "Umum" },
-        { id: 5, slug: "video", name: "Video" },
-      ]);
+      ];
+      setCategories(fallback);
+      setForm((f) => ({ ...f, category: fallback[0].name, category_id: fallback[0].id }));
     }
   };
 
@@ -64,15 +74,48 @@ export default function AdminBeritaBaruPage() {
     }
   };
 
+  const handleVideoFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.type !== "video/mp4") {
+      alert("Hanya file MP4 yang diizinkan");
+      return;
+    }
+    if (file.size > 200 * 1024 * 1024) {
+      alert("Ukuran file maksimal 200MB");
+      return;
+    }
+    setVideoUploading(true);
+    setVideoProgress(0);
+    try {
+      const uploadId = await uploadVideoFile(file, (p) => setVideoProgress(p));
+      setForm((f) => ({ ...f, video_upload_id: uploadId }));
+    } catch (err: unknown) {
+      alert(err instanceof Error ? err.message : "Upload video gagal");
+    } finally {
+      setVideoUploading(false);
+    }
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!form.title.trim()) {
       alert("Judul wajib diisi");
       return;
     }
-    if (!form.category) {
+    if (!form.category_id) {
       alert("Kategori wajib dipilih");
       return;
+    }
+    if (form.content_type === "video") {
+      if (form.video_source_type === "embed" && !form.video_url.trim()) {
+        alert("URL Video wajib diisi untuk tipe embed");
+        return;
+      }
+      if (form.video_source_type === "upload" && !form.video_upload_id) {
+        alert("File video wajib diunggah untuk tipe upload");
+        return;
+      }
     }
     setLoading(true);
     try {
@@ -84,8 +127,16 @@ export default function AdminBeritaBaruPage() {
     }
   };
 
-  const handleChange = (field: keyof typeof form, value: string) => {
+  const handleChange = (field: keyof typeof form, value: any) => {
     setForm((f) => ({ ...f, [field]: value }));
+  };
+
+  const handleCategoryChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
+    const id = parseInt(e.target.value);
+    const cat = categories.find((c) => c.id === id);
+    if (cat) {
+      setForm((f) => ({ ...f, category_id: id, category: cat.name }));
+    }
   };
 
   return (
@@ -123,6 +174,169 @@ export default function AdminBeritaBaruPage() {
             marginBottom: "24px",
           }}
         >
+          {/* Content Type Selection */}
+          <div style={{ marginBottom: "24px" }}>
+            <label
+              style={{
+                display: "block",
+                fontFamily: "var(--font-plus-jakarta-sans)",
+                fontSize: "14px",
+                fontWeight: 600,
+                color: "#472b12",
+                marginBottom: "8px",
+              }}
+            >
+              Tipe Konten
+            </label>
+            <div style={{ display: "flex", gap: "24px" }}>
+              <label style={{ display: "flex", alignItems: "center", gap: "8px", cursor: "pointer" }}>
+                <input
+                  type="radio"
+                  name="content_type"
+                  checked={form.content_type === "article"}
+                  onChange={() => handleChange("content_type", "article")}
+                  style={{ accentColor: "#e8590d" }}
+                />
+                <span style={{ fontFamily: "var(--font-plus-jakarta-sans)", fontWeight: 500 }}>Artikel Teks</span>
+              </label>
+              <label style={{ display: "flex", alignItems: "center", gap: "8px", cursor: "pointer" }}>
+                <input
+                  type="radio"
+                  name="content_type"
+                  checked={form.content_type === "video"}
+                  onChange={() => handleChange("content_type", "video")}
+                  style={{ accentColor: "#e8590d" }}
+                />
+                <span style={{ fontFamily: "var(--font-plus-jakarta-sans)", fontWeight: 500 }}>Video</span>
+              </label>
+            </div>
+          </div>
+
+          {/* Video Fields */}
+          {form.content_type === "video" && (
+            <div style={{ marginBottom: "24px", padding: "20px", backgroundColor: "#fff9f2", borderRadius: "8px", border: "1px solid #e5e0da" }}>
+              <label
+                style={{
+                  display: "block",
+                  fontFamily: "var(--font-plus-jakarta-sans)",
+                  fontSize: "14px",
+                  fontWeight: 600,
+                  color: "#472b12",
+                  marginBottom: "12px",
+                }}
+              >
+                Sumber Video
+              </label>
+              <div style={{ display: "flex", gap: "24px", marginBottom: "20px" }}>
+                <label style={{ display: "flex", alignItems: "center", gap: "8px", cursor: "pointer" }}>
+                  <input
+                    type="radio"
+                    name="video_source"
+                    checked={form.video_source_type === "embed"}
+                    onChange={() => handleChange("video_source_type", "embed")}
+                    style={{ accentColor: "#e8590d" }}
+                  />
+                  <span style={{ fontFamily: "var(--font-plus-jakarta-sans)", fontSize: "14px" }}>YouTube Embed</span>
+                </label>
+                <label style={{ display: "flex", alignItems: "center", gap: "8px", cursor: "pointer" }}>
+                  <input
+                    type="radio"
+                    name="video_source"
+                    checked={form.video_source_type === "upload"}
+                    onChange={() => handleChange("video_source_type", "upload")}
+                    style={{ accentColor: "#e8590d" }}
+                  />
+                  <span style={{ fontFamily: "var(--font-plus-jakarta-sans)", fontSize: "14px" }}>Upload MP4</span>
+                </label>
+              </div>
+
+              {form.video_source_type === "embed" ? (
+                <div>
+                  <label
+                    style={{
+                      display: "block",
+                      fontFamily: "var(--font-plus-jakarta-sans)",
+                      fontSize: "13px",
+                      fontWeight: 600,
+                      color: "#73695e",
+                      marginBottom: "6px",
+                    }}
+                  >
+                    URL YouTube
+                  </label>
+                  <input
+                    type="text"
+                    value={form.video_url}
+                    onChange={(e) => handleChange("video_url", e.target.value)}
+                    placeholder="https://www.youtube.com/watch?v=..."
+                    style={{
+                      width: "100%",
+                      padding: "10px 14px",
+                      border: "1px solid #e5e0da",
+                      borderRadius: "6px",
+                      fontFamily: "var(--font-plus-jakarta-sans)",
+                      fontSize: "14px",
+                    }}
+                  />
+                </div>
+              ) : (
+                <div>
+                  <label
+                    style={{
+                      display: "block",
+                      fontFamily: "var(--font-plus-jakarta-sans)",
+                      fontSize: "13px",
+                      fontWeight: 600,
+                      color: "#73695e",
+                      marginBottom: "6px",
+                    }}
+                  >
+                    File Video (MP4, Max 200MB)
+                  </label>
+                  {form.video_upload_id ? (
+                    <div style={{ display: "flex", alignItems: "center", gap: "12px", padding: "10px", backgroundColor: "#f0fdf4", borderRadius: "6px", border: "1px solid #bbf7d0" }}>
+                      <span style={{ fontSize: "14px", color: "#166534", fontFamily: "var(--font-plus-jakarta-sans)" }}>✓ Video berhasil diunggah</span>
+                      <button
+                        type="button"
+                        onClick={() => handleChange("video_upload_id", "")}
+                        style={{ fontSize: "12px", color: "#b91c1c", background: "none", border: "none", cursor: "pointer", textDecoration: "underline" }}
+                      >
+                        Ganti Video
+                      </button>
+                    </div>
+                  ) : (
+                    <div>
+                      <input
+                        type="file"
+                        accept="video/mp4"
+                        onChange={handleVideoFileChange}
+                        disabled={videoUploading}
+                        style={{
+                          width: "100%",
+                          padding: "8px",
+                          border: "1px solid #e5e0da",
+                          borderRadius: "6px",
+                          fontFamily: "var(--font-plus-jakarta-sans)",
+                          fontSize: "14px",
+                        }}
+                      />
+                      {videoUploading && (
+                        <div style={{ marginTop: "10px" }}>
+                          <div style={{ width: "100%", height: "8px", backgroundColor: "#e5e0da", borderRadius: "4px", overflow: "hidden" }}>
+                            <div style={{ width: `${videoProgress}%`, height: "100%", backgroundColor: "#e8590d", transition: "width 0.3s ease" }} />
+                          </div>
+                          <p style={{ fontSize: "12px", color: "#73695e", marginTop: "4px", fontFamily: "var(--font-plus-jakarta-sans)" }}>
+                            Mengunggah: {videoProgress}%
+                          </p>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+
           {/* Title */}
           <div style={{ marginBottom: "24px" }}>
             <label
@@ -241,8 +455,8 @@ export default function AdminBeritaBaruPage() {
                 Kategori <span style={{ color: "#e8590d" }}>*</span>
               </label>
               <select
-                value={form.category}
-                onChange={(e) => handleChange("category", e.target.value)}
+                value={form.category_id}
+                onChange={handleCategoryChange}
                 required
                 style={{
                   width: "100%",
@@ -258,7 +472,7 @@ export default function AdminBeritaBaruPage() {
               >
                 <option value="">Pilih kategori</option>
                 {categories.map((cat) => (
-                  <option key={cat.id} value={cat.name}>
+                  <option key={cat.id} value={cat.id}>
                     {cat.name}
                   </option>
                 ))}
@@ -309,7 +523,7 @@ export default function AdminBeritaBaruPage() {
                 marginBottom: "8px",
               }}
             >
-              Cover Artikel
+              Cover {form.content_type === "video" ? " / Poster Video" : "Artikel"}
             </label>
             <div
               style={{
@@ -468,7 +682,7 @@ export default function AdminBeritaBaruPage() {
           </Link>
           <button
             type="submit"
-            disabled={loading}
+            disabled={loading || videoUploading}
             style={{
               padding: "12px 32px",
               backgroundColor: "#e8590d",
@@ -478,8 +692,8 @@ export default function AdminBeritaBaruPage() {
               fontFamily: "var(--font-plus-jakarta-sans)",
               fontSize: "15px",
               fontWeight: 600,
-              cursor: loading ? "not-allowed" : "pointer",
-              opacity: loading ? 0.7 : 1,
+              cursor: (loading || videoUploading) ? "not-allowed" : "pointer",
+              opacity: (loading || videoUploading) ? 0.7 : 1,
             }}
           >
             {loading ? "Menyimpan..." : "Simpan Artikel"}

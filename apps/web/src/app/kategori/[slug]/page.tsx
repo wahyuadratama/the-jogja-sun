@@ -25,7 +25,7 @@ export default async function KategoriPage({ params }: Props) {
   const cat = categories.find((c) => c.slug === slug);
   if (!cat) notFound();
 
-  const { articles } = await getArticles(cat.name);
+  const { articles, pagination } = await getArticles({ category: cat.slug, limit: 100 });
 
   return (
     <main style={{ backgroundColor: "#fff9f2", minHeight: "100vh" }}>
@@ -70,7 +70,7 @@ export default async function KategoriPage({ params }: Props) {
           className="text-sm"
           style={{ color: "#73695e", fontFamily: "var(--font-plus-jakarta-sans)" }}
         >
-          {articles.length} artikel ditemukan
+          {pagination.total} artikel ditemukan
         </p>
       </div>
 

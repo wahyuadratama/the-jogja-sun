@@ -3,9 +3,10 @@ import NewsCard from "./NewsCard";
 
 interface NewsGridProps {
   articles: Article[];
+  title?: string;
 }
 
-export default function NewsGrid({ articles }: NewsGridProps) {
+export default function NewsGrid({ articles, title = "Berita Terbaru" }: NewsGridProps) {
   return (
     <section
       className="w-full pb-12"
@@ -22,7 +23,7 @@ export default function NewsGrid({ articles }: NewsGridProps) {
           display: "inline-block",
         }}
       >
-        Berita Terbaru
+        {title}
       </h2>
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
         {articles.map((article) => (

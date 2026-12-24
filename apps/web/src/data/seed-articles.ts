@@ -1,3 +1,11 @@
+export interface ArticleVideo {
+  source_type: "embed" | "upload";
+  provider: string | null;
+  external_id: string | null;
+  embed_url: string | null;
+  stream_url: string | null;
+}
+
 export interface Article {
   id: number;
   slug: string;
@@ -5,10 +13,14 @@ export interface Article {
   excerpt: string;
   content?: string;
   category: string;
+  category_slug?: string;
   cover_url: string;
   alt_text: string;
   author: string;
+  author_id?: number | null;
   published_at: string;
+  content_type?: "article" | "video";
+  video?: ArticleVideo | null;
 }
 
 export const seedArticles: Article[] = [
