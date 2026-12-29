@@ -2,6 +2,11 @@ import { seedArticles, Article, ArticleVideo } from "@/data/seed-articles";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000";
 
+// Data contoh (seed) hanya dipakai saat development dan API tidak tersedia.
+// Di production API yang mati harus terlihat sebagai keadaan kosong/error,
+// bukan berita contoh yang tersamar sebagai berita asli.
+const ALLOW_SEED_FALLBACK = process.env.NODE_ENV !== "production";
+
 export interface Pagination {
   page: number;
   limit: number;
@@ -156,7 +161,16 @@ export async function getArticles(
       : data.pagination ?? { page, limit, total: rows.length, total_pages: 1 };
 
     return { articles: rows.map(normalizeArticle), pagination, fromFallback: false };
-  } catch {
+  } catch (error) {
+    if (!ALLOW_SEED_FALLBACK) {
+      console.error("API artikel tidak tersedia (production, tanpa fallback seed):", error);
+      return {
+        articles: [],
+        pagination: { page, limit, total: 0, total_pages: 0 },
+        fromFallback: false,
+      };
+    }
+    console.warn("API artikel tidak tersedia, memakai data contoh (development):", error);
     let fallback = seedArticles;
     if (options.category) {
       const wanted = slugify(options.category);
@@ -190,7 +204,12 @@ export async function getArticleBySlug(slug: string): Promise<Article | null> {
     if (!res.ok) throw new Error(`API error ${res.status}`);
     const data = (await res.json()) as RawArticle;
     return normalizeArticle(data);
-  } catch {
+  } catch (error) {
+    if (!ALLOW_SEED_FALLBACK) {
+      console.error("API artikel tidak tersedia (production, tanpa fallback seed):", error);
+      return null;
+    }
+    console.warn("API artikel tidak tersedia, memakai data contoh (development):", error);
     return seedArticles.find((a) => a.slug === slug) ?? null;
   }
 }
@@ -207,7 +226,12 @@ export async function getCategories(): Promise<Category[]> {
       name: row.name,
       article_count: row.article_count,
     }));
-  } catch {
+  } catch (error) {
+    if (!ALLOW_SEED_FALLBACK) {
+      console.error("API kategori tidak tersedia (production, tanpa fallback):", error);
+      return [];
+    }
+    console.warn("API kategori tidak tersedia, memakai kategori bawaan (development):", error);
     return [
       { id: 1, slug: "budaya", name: "Budaya" },
       { id: 2, slug: "wisata", name: "Wisata" },

@@ -13,7 +13,7 @@ export default function Masthead() {
       >
         <div className="flex items-center gap-4">
           <Image
-            src="/images/logo-placeholder.svg"
+            src="/images/logo-icon.png"
             alt="Logo The Jogja Sun"
             width={56}
             height={56}
@@ -40,7 +40,7 @@ export default function Masthead() {
           </div>
         </div>
         <Link
-          href="#"
+          href="/admin/login"
           className="text-white text-sm font-semibold px-5 py-2.5 rounded-lg"
           style={{ backgroundColor: "#e8590d" }}
         >

@@ -130,18 +130,23 @@ app.get("/api/articles", async (req,res)=>{
       where.push("c.slug=?");params.push(String(req.query.category));
     }
     if(req.query.content_type!==undefined){where.push("a.content_type=?");params.push(String(req.query.content_type));}
+    let searchPattern: string | null = null;
     if(req.query.q!==undefined){
-      where.push("MATCH(a.title,a.excerpt,a.content,a.author) AGAINST (? IN NATURAL LANGUAGE MODE)");
-      params.push(String(req.query.q));
+      // Substring LIKE, bukan FULLTEXT MATCH: pada InnoDB baris baru masuk
+      // FTS pending-list dan tidak tercari sampai OPTIMIZE TABLE dijalankan.
+      const escaped=String(req.query.q).replace(/\\/g,"\\\\").replace(/%/g,"\\%").replace(/_/g,"\\_");
+      searchPattern=`%${escaped}%`;
+      where.push("(a.title LIKE ? OR a.excerpt LIKE ? OR a.content LIKE ? OR a.author LIKE ?)");
+      params.push(searchPattern,searchPattern,searchPattern,searchPattern);
     }
     const whereSql=`WHERE ${where.join(" AND ")}`;
     const [countRows]=await pool.query(
       `SELECT COUNT(*) AS total FROM articles a LEFT JOIN categories c ON c.id=a.category_id ${whereSql}`,params
     ) as [mysql.RowDataPacket[],mysql.FieldPacket[]];
-    const order=req.query.q!==undefined
-      ? "ORDER BY MATCH(a.title,a.excerpt,a.content,a.author) AGAINST (? IN NATURAL LANGUAGE MODE) DESC,a.published_at DESC"
+    const order=searchPattern!==null
+      ? "ORDER BY (a.title LIKE ?) DESC,(a.excerpt LIKE ?) DESC,a.published_at DESC"
       : "ORDER BY a.published_at DESC";
-    const orderParams=req.query.q!==undefined?[String(req.query.q)]:[];
+    const orderParams=searchPattern!==null?[searchPattern,searchPattern]:[];
     const [rows]=await pool.query(
       `SELECT a.*,c.id AS category_id,c.name AS category_name,c.slug AS category_slug
        FROM articles a LEFT JOIN categories c ON c.id=a.category_id ${whereSql}

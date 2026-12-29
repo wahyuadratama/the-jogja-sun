@@ -1,5 +1,14 @@
+import Link from "next/link";
+
+const categories = [
+  { label: "Budaya", href: "/kategori/budaya" },
+  { label: "Wisata", href: "/kategori/wisata" },
+  { label: "Pendidikan", href: "/kategori/pendidikan" },
+  { label: "Umum", href: "/kategori/umum" },
+  { label: "Video", href: "/?type=video" },
+];
+
 export default function Footer() {
-  const categories = ["Budaya", "Wisata", "Pendidikan", "Umum", "Video"];
 
   return (
     <footer
@@ -35,14 +44,14 @@ export default function Footer() {
           </p>
           <ul className="flex flex-col gap-2">
             {categories.map((cat) => (
-              <li key={cat}>
-                <a
-                  href="#"
+              <li key={cat.label}>
+                <Link
+                  href={cat.href}
                   className="text-sm hover:text-white transition-colors"
                   style={{ color: "#ebdecc" }}
                 >
-                  {cat}
-                </a>
+                  {cat.label}
+                </Link>
               </li>
             ))}
           </ul>

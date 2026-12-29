@@ -1,22 +1,73 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 
-const navItems = [
-  { label: "Beranda", href: "/", active: true },
-  { label: "Budaya", href: "/kategori/budaya" },
-  { label: "Wisata", href: "/kategori/wisata" },
-  { label: "Pendidikan", href: "/kategori/pendidikan" },
-  { label: "Umum", href: "/kategori/umum" },
-  { label: "Video", href: "/?type=video" },
+const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000";
+
+// Kategori bawaan schema.sql; ditimpa kategori aktual dari API bila tersedia.
+const FALLBACK_CATEGORIES = [
+  { name: "Budaya", slug: "budaya" },
+  { name: "Wisata", slug: "wisata" },
+  { name: "Pendidikan", slug: "pendidikan" },
+  { name: "Umum", slug: "umum" },
 ];
+
+interface NavCategory {
+  name: string;
+  slug: string;
+}
 
 export default function Navbar() {
   const router = useRouter();
+  const pathname = usePathname();
   const [menuOpen, setMenuOpen] = useState(false);
   const [query, setQuery] = useState("");
+  const [categories, setCategories] = useState<NavCategory[]>(FALLBACK_CATEGORIES);
+  const [isVideoFilter, setIsVideoFilter] = useState(false);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch(`${API_URL}/api/categories`, { signal: controller.signal })
+      .then((res) => (res.ok ? res.json() : Promise.reject(new Error(`Kategori error ${res.status}`))))
+      .then((data: unknown) => {
+        const rows = Array.isArray(data)
+          ? data
+          : ((data as { data?: unknown[] })?.data ?? []);
+        const parsed = rows
+          .filter(
+            (row): row is { name: string; slug: string } =>
+              typeof row === "object" &&
+              row !== null &&
+              typeof (row as { name?: unknown }).name === "string" &&
+              typeof (row as { slug?: unknown }).slug === "string",
+          )
+          .map((row) => ({ name: row.name, slug: row.slug }));
+        if (parsed.length > 0) setCategories(parsed);
+      })
+      .catch(() => {
+        // API tidak tersedia: tetap pakai kategori bawaan agar navigasi berfungsi.
+      });
+    return () => controller.abort();
+  }, []);
+
+  useEffect(() => {
+    setIsVideoFilter(
+      pathname === "/" &&
+        new URLSearchParams(window.location.search).get("type") === "video",
+    );
+  }, [pathname]);
+
+  const navItems = [
+    { label: "Beranda", href: "/", active: pathname === "/" && !isVideoFilter },
+    ...categories.map((cat) => ({
+      label: cat.name,
+      href: `/kategori/${cat.slug}`,
+      active: pathname === `/kategori/${cat.slug}`,
+    })),
+    { label: "Video", href: "/?type=video", active: isVideoFilter },
+  ];
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
@@ -38,7 +89,7 @@ export default function Navbar() {
         <div className="hidden md:flex items-center gap-6">
           {navItems.map((item) => (
             <Link
-              key={item.label}
+              key={item.href}
               href={item.href}
               className="text-sm"
               style={{
@@ -90,7 +141,7 @@ export default function Navbar() {
         >
           {navItems.map((item) => (
             <Link
-              key={item.label}
+              key={item.href}
               href={item.href}
               className="text-sm py-1"
               style={{

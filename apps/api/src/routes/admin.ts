@@ -361,8 +361,12 @@ export function createAdminRouter(pool: mysql.Pool): Router {
     if (req.query.author_id) { const authorId=Number(req.query.author_id); if (!Number.isInteger(authorId)||authorId<1) {res.status(400).json({error:"author_id tidak valid"});return;} where.push("a.author_id=?");params.push(authorId); }
     if (req.query.q) {
       const q=String(req.query.q); if(q.length<2||q.length>100){res.status(400).json({error:"q harus 2 sampai 100 karakter"});return;}
-      where.push("MATCH(a.title,a.excerpt,a.content,a.author) AGAINST (? IN NATURAL LANGUAGE MODE)");
-      params.push(q);
+      // Substring LIKE, bukan FULLTEXT MATCH: pada InnoDB baris baru masuk
+      // FTS pending-list dan tidak tercari sampai OPTIMIZE TABLE dijalankan.
+      const escaped=q.replace(/\\/g,"\\\\").replace(/%/g,"\\%").replace(/_/g,"\\_");
+      const pattern=`%${escaped}%`;
+      where.push("(a.title LIKE ? OR a.excerpt LIKE ? OR a.content LIKE ? OR a.author LIKE ?)");
+      params.push(pattern,pattern,pattern,pattern);
     }
     const sqlWhere=where.length?`WHERE ${where.join(" AND ")}`:"";
     const [countRows]=await pool.query(`SELECT COUNT(*) AS total FROM articles a LEFT JOIN categories c ON c.id=a.category_id ${sqlWhere}`,params) as [mysql.RowDataPacket[],mysql.FieldPacket[]];

@@ -20,7 +20,7 @@ export default async function HomePage({ searchParams }: Props) {
   const limit = 12;
   const isFiltered = Boolean(q) || Boolean(type);
 
-  const { articles, pagination } = await getArticles({
+  const { articles, pagination, fromFallback } = await getArticles({
     q: q.length >= 2 ? q : undefined,
     content_type: type,
     page,
@@ -53,6 +53,21 @@ export default async function HomePage({ searchParams }: Props) {
       <NewsTicker />
       {hero && <HeroSection article={hero} />}
 
+      {fromFallback && (
+        <section
+          className="w-full"
+          style={{ maxWidth: "1440px", margin: "0 auto", paddingLeft: "72px", paddingRight: "72px", paddingTop: "16px" }}
+        >
+          <p
+            className="text-sm px-4 py-3 rounded-lg"
+            role="status"
+            style={{ backgroundColor: "#fff3cd", color: "#664d03", border: "1px solid #ffecb5" }}
+          >
+            Mode pengembangan: API tidak tersedia, menampilkan data contoh.
+          </p>
+        </section>
+      )}
+
       {q && q.length < 2 ? (
         <section
           className="w-full pb-12"
@@ -60,6 +75,28 @@ export default async function HomePage({ searchParams }: Props) {
         >
           <p className="text-sm" style={{ color: "#73695e", fontFamily: "var(--font-plus-jakarta-sans)" }}>
             Kata pencarian minimal 2 karakter.
+          </p>
+        </section>
+      ) : articles.length === 0 ? (
+        <section
+          className="w-full pb-12"
+          style={{ maxWidth: "1440px", margin: "0 auto", paddingLeft: "72px", paddingRight: "72px" }}
+        >
+          <h2
+            className="mb-6 pb-3"
+            style={{
+              fontFamily: "var(--font-playfair-display)",
+              fontWeight: 700,
+              fontSize: "24px",
+              color: "#472b12",
+              borderBottom: "2px solid #e8590d",
+              display: "inline-block",
+            }}
+          >
+            {gridTitle}
+          </h2>
+          <p className="text-sm" style={{ color: "#73695e", fontFamily: "var(--font-plus-jakarta-sans)" }}>
+            Belum ada berita untuk ditampilkan.
           </p>
         </section>
       ) : (

@@ -36,12 +36,12 @@ Tanpa auth. Hanya kategori aktif. Urut `sort_order` lalu nama. Respons memuat `i
 ### `GET /api/articles`
 Tanpa auth. Query:
 
-- `q`: pencarian 2-100 karakter pada judul, ringkasan, isi, dan nama penulis.
+- `q`: pencarian substring 2-100 karakter pada judul, ringkasan, isi, dan nama penulis.
 - `category`: slug kategori aktif.
 - `content_type`: `article` atau `video`.
 - `page`, `limit`.
 
-Tanpa `q`, urut `published_at` terbaru. Dengan `q`, urut relevansi lalu tanggal. Draft tidak pernah dikembalikan.
+Tanpa `q`, urut `published_at` terbaru. Dengan `q`, artikel yang judulnya cocok diutamakan, lalu ringkasan, lalu tanggal terbaru. Draft tidak pernah dikembalikan. Pencarian memakai substring `LIKE` (bukan FULLTEXT) agar artikel yang baru terbit langsung dapat ditemukan tanpa menunggu optimasi index FTS InnoDB.
 
 Contoh:
 

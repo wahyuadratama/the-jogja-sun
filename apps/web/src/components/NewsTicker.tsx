@@ -1,4 +1,10 @@
-export default function NewsTicker() {
+import Link from "next/link";
+import { getArticles } from "@/lib/api";
+
+export default async function NewsTicker() {
+  const { articles } = await getArticles({ limit: 5 });
+  if (articles.length === 0) return null;
+
   return (
     <div
       className="w-full flex items-center overflow-hidden"
@@ -18,12 +24,17 @@ export default function NewsTicker() {
           <p
             className="text-sm whitespace-nowrap animate-marquee"
             style={{ color: "#472b12", fontFamily: "var(--font-plus-jakarta-sans)" }}
+            aria-label="Berita terkini"
           >
-            Pemkot Yogyakarta umumkan revitalisasi kawasan Malioboro tahap dua
-            dimulai November 2026 &nbsp;&nbsp;•&nbsp;&nbsp; Grebeg Maulud
-            Keraton Yogyakarta dihadiri ribuan warga dari berbagai penjuru
-            &nbsp;&nbsp;•&nbsp;&nbsp; UGM raih peringkat 50 besar universitas
-            terbaik Asia 2026
+            {articles.map((article, i) => (
+              <span key={article.id}>
+                {i > 0 && <>&nbsp;&nbsp;•&nbsp;&nbsp;</>}
+                <Link href={`/artikel/${article.slug}`} className="hover:underline">
+                  {article.title}
+                </Link>
+                &nbsp;&nbsp;
+              </span>
+            ))}
           </p>
         </div>
       </div>

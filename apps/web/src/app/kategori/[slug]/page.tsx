@@ -25,7 +25,7 @@ export default async function KategoriPage({ params }: Props) {
   const cat = categories.find((c) => c.slug === slug);
   if (!cat) notFound();
 
-  const { articles, pagination } = await getArticles({ category: cat.slug, limit: 100 });
+  const { articles, pagination, fromFallback } = await getArticles({ category: cat.slug, limit: 100 });
 
   return (
     <main style={{ backgroundColor: "#fff9f2", minHeight: "100vh" }}>
@@ -72,6 +72,15 @@ export default async function KategoriPage({ params }: Props) {
         >
           {pagination.total} artikel ditemukan
         </p>
+        {fromFallback && (
+          <p
+            className="text-sm px-4 py-3 rounded-lg mt-4"
+            role="status"
+            style={{ backgroundColor: "#fff3cd", color: "#664d03", border: "1px solid #ffecb5" }}
+          >
+            Mode pengembangan: API tidak tersedia, menampilkan data contoh.
+          </p>
+        )}
       </div>
 
       {/* Grid artikel */}
