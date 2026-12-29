@@ -1,5 +1,4 @@
 import Image from "next/image";
-import Link from "next/link";
 
 export default function Masthead() {
   return (
@@ -39,13 +38,6 @@ export default function Masthead() {
             </p>
           </div>
         </div>
-        <Link
-          href="/admin/login"
-          className="text-white text-sm font-semibold px-5 py-2.5 rounded-lg"
-          style={{ backgroundColor: "#e8590d" }}
-        >
-          Masuk Admin
-        </Link>
       </div>
     </div>
   );
