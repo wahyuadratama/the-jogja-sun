@@ -7,13 +7,10 @@ export default async function NewsTicker() {
 
   return (
     <div
-      className="w-full flex items-center overflow-hidden"
+      className="ticker w-full flex items-center overflow-hidden"
       style={{ backgroundColor: "#ffedde", borderBottom: "1px solid #f5d9c0" }}
     >
-      <div
-        className="flex items-center gap-4 py-2.5"
-        style={{ maxWidth: "1440px", margin: "0 auto", paddingLeft: "72px", paddingRight: "72px", width: "100%" }}
-      >
+      <div className="site-container flex items-center gap-4 py-2.5">
         <span
           className="shrink-0 text-xs font-bold px-2.5 py-1 rounded text-white"
           style={{ backgroundColor: "#e8590d", fontFamily: "var(--font-plus-jakarta-sans)" }}

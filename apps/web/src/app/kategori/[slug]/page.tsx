@@ -1,7 +1,11 @@
 import { notFound } from "next/navigation";
-import Link from "next/link";
 import type { Metadata } from "next";
 import NewsCard from "@/components/NewsCard";
+import UtilityBar from "@/components/UtilityBar";
+import Masthead from "@/components/Masthead";
+import Navbar from "@/components/Navbar";
+import Footer from "@/components/Footer";
+import Reveal from "@/components/Reveal";
 import { getArticles, getCategories } from "@/lib/api";
 
 interface Props {
@@ -29,29 +33,12 @@ export default async function KategoriPage({ params }: Props) {
 
   return (
     <main style={{ backgroundColor: "#fff9f2", minHeight: "100vh" }}>
-      {/* Navbar mini */}
-      <div
-        className="w-full bg-white sticky top-0 z-50"
-        style={{ borderBottom: "2px solid #e8590d" }}
-      >
-        <div
-          className="flex items-center gap-4 py-3"
-          style={{ maxWidth: "1440px", margin: "0 auto", paddingLeft: "72px", paddingRight: "72px" }}
-        >
-          <Link
-            href="/"
-            className="text-sm font-bold"
-            style={{ color: "#e8590d", fontFamily: "var(--font-plus-jakarta-sans)" }}
-          >
-            ← The Jogja Sun
-          </Link>
-        </div>
-      </div>
+      <UtilityBar />
+      <Masthead />
+      <Navbar />
 
       {/* Header kategori */}
-      <div
-        style={{ maxWidth: "1440px", margin: "0 auto", paddingLeft: "72px", paddingRight: "72px", paddingTop: "40px", paddingBottom: "24px" }}
-      >
+      <div className="site-container pt-10 pb-6">
         <div className="flex items-end gap-4 mb-2">
           <h1
             style={{
@@ -84,9 +71,7 @@ export default async function KategoriPage({ params }: Props) {
       </div>
 
       {/* Grid artikel */}
-      <div
-        style={{ maxWidth: "1440px", margin: "0 auto", paddingLeft: "72px", paddingRight: "72px", paddingBottom: "80px" }}
-      >
+      <div className="site-container pb-20">
         {articles.length === 0 ? (
           <p
             className="text-sm"
@@ -95,13 +80,17 @@ export default async function KategoriPage({ params }: Props) {
             Belum ada artikel di kategori ini.
           </p>
         ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-            {articles.map((article) => (
-              <NewsCard key={article.id} article={article} />
+          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 sm:gap-6 lg:grid-cols-3">
+            {articles.map((article, i) => (
+              <Reveal key={article.id} className="h-full" delay={(i % 3) * 90}>
+                <NewsCard article={article} />
+              </Reveal>
             ))}
           </div>
         )}
       </div>
+
+      <Footer />
     </main>
   );
 }

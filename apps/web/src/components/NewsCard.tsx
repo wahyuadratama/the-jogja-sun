@@ -16,15 +16,15 @@ function formatDate(dateStr: string) {
 
 export default function NewsCard({ article }: NewsCardProps) {
   return (
-    <Link href={`/artikel/${article.slug}`} style={{ textDecoration: "none" }}>
-      <article className="flex flex-col rounded-xl overflow-hidden bg-white shadow-sm hover:shadow-md transition-shadow">
-        <div className="relative w-full" style={{ aspectRatio: "16/9" }}>
+    <Link href={`/artikel/${article.slug}`} className="group block h-full" style={{ textDecoration: "none" }}>
+      <article className="flex h-full flex-col overflow-hidden rounded-xl bg-white shadow-sm transition-all duration-300 group-hover:-translate-y-1 group-hover:shadow-lg">
+        <div className="relative w-full overflow-hidden" style={{ aspectRatio: "16/9" }}>
           {article.cover_url ? (
             <Image
               src={article.cover_url}
               alt={article.alt_text}
               fill
-              className="object-cover"
+              className="object-cover transition-transform duration-500 ease-out group-hover:scale-105"
             />
           ) : (
             <div
@@ -39,7 +39,7 @@ export default function NewsCard({ article }: NewsCardProps) {
               aria-label="Konten video"
             >
               <span
-                className="flex h-12 w-12 items-center justify-center rounded-full text-white"
+                className="flex h-12 w-12 items-center justify-center rounded-full text-white shadow-lg transition-transform duration-300 group-hover:scale-110"
                 style={{ backgroundColor: "rgba(232,89,13,0.92)" }}
               >
                 <svg viewBox="0 0 24 24" fill="currentColor" className="ml-0.5 h-5 w-5" aria-hidden="true">
@@ -49,29 +49,38 @@ export default function NewsCard({ article }: NewsCardProps) {
             </span>
           )}
         </div>
-        <div className="p-4 flex flex-col gap-2 flex-1">
+        <div className="flex flex-1 flex-col gap-2 p-4 sm:p-5">
           <span
-            className="text-xs font-bold"
+            className="text-xs font-bold tracking-wide"
             style={{ color: "#e8590d", fontFamily: "var(--font-plus-jakarta-sans)" }}
           >
             {article.category.toUpperCase()}
+            {article.content_type === "video" ? " • VIDEO" : ""}
           </span>
           <h3
-            className="leading-snug line-clamp-3"
+            className="leading-snug line-clamp-2 transition-colors group-hover:text-[#e8590d]"
             style={{
               fontFamily: "var(--font-playfair-display)",
               fontWeight: 700,
-              fontSize: "16px",
+              fontSize: "17px",
               color: "#472b12",
             }}
           >
             {article.title}
           </h3>
+          {article.excerpt && (
+            <p
+              className="text-sm leading-relaxed line-clamp-2"
+              style={{ color: "#73695e", fontFamily: "var(--font-plus-jakarta-sans)" }}
+            >
+              {article.excerpt}
+            </p>
+          )}
           <p
-            className="text-xs mt-auto"
+            className="mt-auto pt-2 text-xs"
             style={{ color: "#73695e", fontFamily: "var(--font-plus-jakarta-sans)" }}
           >
-            {formatDate(article.published_at)}
+            <time dateTime={article.published_at}>{formatDate(article.published_at)}</time>
           </p>
         </div>
       </article>

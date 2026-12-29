@@ -54,10 +54,7 @@ export default async function HomePage({ searchParams }: Props) {
       {hero && <HeroSection article={hero} />}
 
       {fromFallback && (
-        <section
-          className="w-full"
-          style={{ maxWidth: "1440px", margin: "0 auto", paddingLeft: "72px", paddingRight: "72px", paddingTop: "16px" }}
-        >
+        <section className="site-container w-full pt-4">
           <p
             className="text-sm px-4 py-3 rounded-lg"
             role="status"
@@ -70,8 +67,8 @@ export default async function HomePage({ searchParams }: Props) {
 
       {q && q.length < 2 ? (
         <section
-          className="w-full pb-12"
-          style={{ maxWidth: "1440px", margin: "0 auto", paddingLeft: "72px", paddingRight: "72px" }}
+          className="site-container w-full pb-12"
+          
         >
           <p className="text-sm" style={{ color: "#73695e", fontFamily: "var(--font-plus-jakarta-sans)" }}>
             Kata pencarian minimal 2 karakter.
@@ -79,8 +76,8 @@ export default async function HomePage({ searchParams }: Props) {
         </section>
       ) : articles.length === 0 ? (
         <section
-          className="w-full pb-12"
-          style={{ maxWidth: "1440px", margin: "0 auto", paddingLeft: "72px", paddingRight: "72px" }}
+          className="site-container w-full pb-12"
+          
         >
           <h2
             className="mb-6 pb-3"
@@ -112,7 +109,7 @@ export default async function HomePage({ searchParams }: Props) {
           {pagination.page > 1 ? (
             <Link
               href={pageHref(pagination.page - 1)}
-              className="text-sm font-bold px-4 py-2 rounded-lg border"
+              className="text-sm font-bold px-4 py-2 rounded-lg border transition-colors hover:bg-[#ffedde]"
               style={{ color: "#e8590d", borderColor: "#e8590d", backgroundColor: "white" }}
             >
               ← Sebelumnya
@@ -128,7 +125,7 @@ export default async function HomePage({ searchParams }: Props) {
           {pagination.page < pagination.total_pages ? (
             <Link
               href={pageHref(pagination.page + 1)}
-              className="text-sm font-bold px-4 py-2 rounded-lg border"
+              className="text-sm font-bold px-4 py-2 rounded-lg border transition-colors hover:bg-[#ffedde]"
               style={{ color: "#e8590d", borderColor: "#e8590d", backgroundColor: "white" }}
             >
               Berikutnya →

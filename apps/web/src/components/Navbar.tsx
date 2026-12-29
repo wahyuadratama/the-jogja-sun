@@ -81,17 +81,14 @@ export default function Navbar() {
       className="w-full bg-white sticky top-0 z-50"
       style={{ borderBottom: "2px solid #e8590d" }}
     >
-      <div
-        className="flex items-center justify-between py-3"
-        style={{ maxWidth: "1440px", margin: "0 auto", paddingLeft: "72px", paddingRight: "72px" }}
-      >
+      <div className="site-container flex items-center justify-between py-3">
         {/* Desktop menu */}
         <div className="hidden md:flex items-center gap-6">
           {navItems.map((item) => (
             <Link
               key={item.href}
               href={item.href}
-              className="text-sm"
+              className="text-sm transition-colors hover:text-[#e8590d]"
               style={{
                 fontFamily: "var(--font-plus-jakarta-sans)",
                 fontWeight: item.active ? 800 : 600,
@@ -119,6 +116,17 @@ export default function Navbar() {
               width: "200px",
             }}
           />
+          <button
+            type="submit"
+            aria-label="Cari"
+            className="ml-2 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-white transition-colors hover:bg-[#c24e0a]"
+            style={{ backgroundColor: "#e8590d" }}
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" className="h-4 w-4" aria-hidden="true">
+              <circle cx="11" cy="11" r="7" />
+              <line x1="21" y1="21" x2="16.5" y2="16.5" />
+            </svg>
+          </button>
         </form>
 
         {/* Mobile hamburger */}
@@ -126,6 +134,7 @@ export default function Navbar() {
           className="md:hidden flex flex-col gap-1.5 p-2"
           onClick={() => setMenuOpen(!menuOpen)}
           aria-label="Toggle menu"
+          aria-expanded={menuOpen}
         >
           <span className="block w-6 h-0.5 bg-gray-800" />
           <span className="block w-6 h-0.5 bg-gray-800" />
@@ -143,7 +152,7 @@ export default function Navbar() {
             <Link
               key={item.href}
               href={item.href}
-              className="text-sm py-1"
+              className="text-sm py-1 transition-colors hover:text-[#e8590d]"
               style={{
                 fontWeight: item.active ? 800 : 600,
                 color: item.active ? "#e8590d" : "#211c17",
@@ -153,15 +162,26 @@ export default function Navbar() {
               {item.label}
             </Link>
           ))}
-          <form onSubmit={handleSearch} role="search">
+          <form onSubmit={handleSearch} role="search" className="mt-2 flex items-center gap-2">
             <input
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Cari berita..."
-              className="text-sm px-4 py-2 rounded-lg outline-none border border-gray-200 mt-2 w-full"
+              className="text-sm px-4 py-2 rounded-lg outline-none border border-gray-200 w-full"
               style={{ backgroundColor: "#fff9f2", color: "#211c17" }}
             />
+            <button
+              type="submit"
+              aria-label="Cari"
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-white transition-colors hover:bg-[#c24e0a]"
+              style={{ backgroundColor: "#e8590d" }}
+            >
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" className="h-4 w-4" aria-hidden="true">
+                <circle cx="11" cy="11" r="7" />
+                <line x1="21" y1="21" x2="16.5" y2="16.5" />
+              </svg>
+            </button>
           </form>
         </div>
       )}

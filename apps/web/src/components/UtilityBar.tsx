@@ -50,15 +50,12 @@ export default function UtilityBar() {
 
   return (
     <div
-      className="w-full text-sm"
+      className="w-full text-xs sm:text-sm"
       style={{ backgroundColor: "#291a0d", color: "#ebdecc" }}
     >
-      <div
-        className="flex items-center justify-between px-18 py-2"
-        style={{ maxWidth: "1440px", margin: "0 auto", paddingLeft: "72px", paddingRight: "72px" }}
-      >
-        <span>{dateStr}</span>
-        <div className="flex items-center gap-4">
+      <div className="site-container flex items-center justify-between gap-3 py-2">
+        <span className="truncate">{dateStr}</span>
+        <div className="hidden sm:flex shrink-0 items-center gap-4">
           <span>
             Cuaca:{" "}
             {weather ? (

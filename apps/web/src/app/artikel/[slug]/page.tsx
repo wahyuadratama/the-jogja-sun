@@ -2,7 +2,12 @@ import { notFound } from "next/navigation";
 import Image from "next/image";
 import Link from "next/link";
 import type { Metadata } from "next";
-import { getArticleBySlug, slugify } from "@/lib/api";
+import UtilityBar from "@/components/UtilityBar";
+import Masthead from "@/components/Masthead";
+import Navbar from "@/components/Navbar";
+import Footer from "@/components/Footer";
+import NewsGrid from "@/components/NewsGrid";
+import { getArticleBySlug, getArticles, slugify } from "@/lib/api";
 
 interface Props {
   params: Promise<{ slug: string }>;
@@ -32,37 +37,22 @@ export default async function ArtikelDetailPage({ params }: Props) {
   const article = await getArticleBySlug(slug);
   if (!article) notFound();
 
+  const relatedCategorySlug = article.category_slug ?? slugify(article.category);
+  const { articles: relatedCandidates } = await getArticles({
+    category: relatedCategorySlug,
+    limit: 4,
+  });
+  const related = relatedCandidates.filter((a) => a.slug !== article.slug).slice(0, 3);
+
   return (
     <main style={{ backgroundColor: "#fff9f2", minHeight: "100vh" }}>
-      {/* Navbar mini */}
-      <div
-        className="w-full bg-white sticky top-0 z-50"
-        style={{ borderBottom: "2px solid #e8590d" }}
-      >
-        <div
-          className="flex items-center gap-4 py-3"
-          style={{ maxWidth: "1440px", margin: "0 auto", paddingLeft: "72px", paddingRight: "72px" }}
-        >
-          <Link
-            href="/"
-            className="text-sm font-bold"
-            style={{ color: "#e8590d", fontFamily: "var(--font-plus-jakarta-sans)" }}
-          >
-            ← The Jogja Sun
-          </Link>
-          <span style={{ color: "#e5e0da" }}>|</span>
-          <span
-            className="text-sm"
-            style={{ color: "#73695e", fontFamily: "var(--font-plus-jakarta-sans)" }}
-          >
-            {article.category}
-          </span>
-        </div>
-      </div>
+      <UtilityBar />
+      <Masthead />
+      <Navbar />
 
       {/* Konten artikel */}
       <article
-        style={{ maxWidth: "800px", margin: "0 auto", padding: "48px 24px 80px" }}
+        style={{ maxWidth: "800px", margin: "0 auto", padding: "40px clamp(16px, 4vw, 24px) 56px" }}
       >
         {/* Kategori badge */}
         <Link
@@ -96,7 +86,7 @@ export default async function ArtikelDetailPage({ params }: Props) {
 
         {/* Meta: penulis + tanggal */}
         <div
-          className="flex items-center gap-3 mb-6 text-sm"
+          className="flex flex-wrap items-center gap-x-3 gap-y-1 mb-6 text-sm"
           style={{ color: "#73695e", fontFamily: "var(--font-plus-jakarta-sans)" }}
         >
           <span>Oleh <strong style={{ color: "#472b12" }}>{article.author}</strong></span>
@@ -198,6 +188,10 @@ export default async function ArtikelDetailPage({ params }: Props) {
           </div>
         </div>
       </article>
+
+      {related.length > 0 && <NewsGrid articles={related} title="Artikel Lainnya" />}
+
+      <Footer />
     </main>
   );
 }

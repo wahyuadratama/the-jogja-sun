@@ -8,18 +8,15 @@ interface HeroSectionProps {
 
 export default function HeroSection({ article }: HeroSectionProps) {
   return (
-    <section
-      className="w-full py-8"
-      style={{ maxWidth: "1440px", margin: "0 auto", paddingLeft: "72px", paddingRight: "72px" }}
-    >
-      <Link href={`/artikel/${article.slug}`} style={{ textDecoration: "none" }}>
-        <div className="relative w-full rounded-xl overflow-hidden" style={{ aspectRatio: "16/7" }}>
+    <section className="site-container w-full py-6 sm:py-8">
+      <Link href={`/artikel/${article.slug}`} className="group block" style={{ textDecoration: "none" }}>
+        <div className="relative w-full overflow-hidden rounded-xl shadow-md transition-shadow duration-300 group-hover:shadow-xl max-lg:min-h-[340px] lg:aspect-[21/9]">
           {article.cover_url ? (
             <Image
               src={article.cover_url}
               alt={article.alt_text}
               fill
-              className="object-cover"
+              className="object-cover transition-transform duration-700 ease-out group-hover:scale-[1.04]"
               priority
             />
           ) : (
@@ -30,30 +27,30 @@ export default function HeroSection({ article }: HeroSectionProps) {
             className="absolute inset-0"
             style={{
               background:
-                "linear-gradient(to top, rgba(39,20,5,0.85) 0%, rgba(39,20,5,0.3) 50%, transparent 100%)",
+                "linear-gradient(to top, rgba(39,20,5,0.88) 0%, rgba(39,20,5,0.38) 52%, transparent 100%)",
             }}
           />
           {/* Content */}
-          <div className="absolute bottom-0 left-0 p-8 md:p-10 max-w-2xl">
+          <div className="absolute bottom-0 left-0 max-w-2xl p-5 sm:p-8 lg:p-10">
             <span
-              className="inline-block text-xs font-bold px-3 py-1 rounded mb-4 text-white"
+              className="mb-3 inline-block rounded px-3 py-1 text-xs font-bold text-white sm:mb-4"
               style={{ backgroundColor: "#e8590d", fontFamily: "var(--font-plus-jakarta-sans)" }}
             >
               {article.category.toUpperCase()}
               {article.content_type === "video" ? " • VIDEO" : ""}
             </span>
             <h2
-              className="text-white leading-tight mb-3"
+              className="mb-2 leading-tight text-white transition-colors group-hover:text-[#ffedde] sm:mb-3"
               style={{
                 fontFamily: "var(--font-playfair-display)",
                 fontWeight: 700,
-                fontSize: "clamp(22px, 3vw, 36px)",
+                fontSize: "clamp(24px, 4vw, 40px)",
               }}
             >
               {article.title}
             </h2>
             <p
-              className="text-sm leading-relaxed line-clamp-2"
+              className="hidden text-sm leading-relaxed line-clamp-2 min-[420px]:block"
               style={{ color: "#ebdecc", fontFamily: "var(--font-plus-jakarta-sans)" }}
             >
               {article.excerpt}

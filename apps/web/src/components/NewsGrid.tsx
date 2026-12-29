@@ -1,5 +1,6 @@
 import { Article } from "@/data/seed-articles";
 import NewsCard from "./NewsCard";
+import Reveal from "./Reveal";
 
 interface NewsGridProps {
   articles: Article[];
@@ -8,10 +9,7 @@ interface NewsGridProps {
 
 export default function NewsGrid({ articles, title = "Berita Terbaru" }: NewsGridProps) {
   return (
-    <section
-      className="w-full pb-12"
-      style={{ maxWidth: "1440px", margin: "0 auto", paddingLeft: "72px", paddingRight: "72px" }}
-    >
+    <section className="site-container w-full pb-12">
       <h2
         className="mb-6 pb-3"
         style={{
@@ -25,9 +23,11 @@ export default function NewsGrid({ articles, title = "Berita Terbaru" }: NewsGri
       >
         {title}
       </h2>
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-        {articles.map((article) => (
-          <NewsCard key={article.id} article={article} />
+      <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 sm:gap-6 lg:grid-cols-3">
+        {articles.map((article, i) => (
+          <Reveal key={article.id} className="h-full" delay={(i % 3) * 90}>
+            <NewsCard article={article} />
+          </Reveal>
         ))}
       </div>
     </section>

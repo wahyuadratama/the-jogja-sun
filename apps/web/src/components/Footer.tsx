@@ -8,20 +8,21 @@ const categories = [
   { label: "Video", href: "/?type=video" },
 ];
 
-export default function Footer() {
+const navigation = [
+  { label: "Beranda", href: "/" },
+  { label: "Berita Terbaru", href: "/" },
+  { label: "Video", href: "/?type=video" },
+];
 
+export default function Footer() {
   return (
     <footer
-      className="w-full py-10"
+      className="w-full"
       style={{ backgroundColor: "#291a0d", color: "#ebdecc" }}
     >
-      <div
-        className="flex flex-col md:flex-row justify-between gap-8"
-        style={{ maxWidth: "1440px", margin: "0 auto", paddingLeft: "72px", paddingRight: "72px" }}
-      >
+      <div className="site-container grid gap-10 py-12 md:grid-cols-[1.5fr_1fr_1fr]">
         <div>
           <h3
-            className="mb-2"
             style={{
               fontFamily: "var(--font-playfair-display)",
               fontWeight: 900,
@@ -31,13 +32,35 @@ export default function Footer() {
           >
             The Jogja Sun
           </h3>
-          <p className="text-sm" style={{ color: "#a89880" }}>
-            Berita Jogja — Terbit Setiap Hari
+          <p className="mt-2 max-w-sm text-sm leading-relaxed" style={{ color: "#a89880" }}>
+            Berita Jogja — Terbit Setiap Hari. Liputan budaya, wisata, pendidikan,
+            dan berita umum Yogyakarta untuk warga dan perantau.
           </p>
         </div>
-        <div>
+        <nav aria-label="Navigasi footer">
           <p
-            className="text-xs font-bold mb-3 uppercase tracking-wider"
+            className="mb-3 text-xs font-bold uppercase tracking-wider"
+            style={{ color: "#f2a83b" }}
+          >
+            Navigasi
+          </p>
+          <ul className="flex flex-col gap-2">
+            {navigation.map((item) => (
+              <li key={item.label}>
+                <Link
+                  href={item.href}
+                  className="text-sm transition-colors hover:text-white"
+                  style={{ color: "#ebdecc" }}
+                >
+                  {item.label}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </nav>
+        <nav aria-label="Kategori berita">
+          <p
+            className="mb-3 text-xs font-bold uppercase tracking-wider"
             style={{ color: "#f2a83b" }}
           >
             Kategori
@@ -47,7 +70,7 @@ export default function Footer() {
               <li key={cat.label}>
                 <Link
                   href={cat.href}
-                  className="text-sm hover:text-white transition-colors"
+                  className="text-sm transition-colors hover:text-white"
                   style={{ color: "#ebdecc" }}
                 >
                   {cat.label}
@@ -55,20 +78,12 @@ export default function Footer() {
               </li>
             ))}
           </ul>
-        </div>
+        </nav>
       </div>
-      <div
-        className="mt-8 pt-6 text-center text-xs"
-        style={{
-          borderTop: "1px solid #3d2a1a",
-          color: "#73695e",
-          maxWidth: "1440px",
-          margin: "0 auto",
-          paddingLeft: "72px",
-          paddingRight: "72px",
-        }}
-      >
-        © 2026 The Jogja Sun. Hak cipta dilindungi.
+      <div style={{ borderTop: "1px solid #3d2a1a" }}>
+        <div className="site-container py-5 text-center text-xs" style={{ color: "#73695e" }}>
+          © 2026 The Jogja Sun. Hak cipta dilindungi.
+        </div>
       </div>
     </footer>
   );
