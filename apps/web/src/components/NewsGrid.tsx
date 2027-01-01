@@ -1,4 +1,4 @@
-import { Article } from "@/data/seed-articles";
+import type { Article } from "@/lib/api";
 import NewsCard from "./NewsCard";
 import Reveal from "./Reveal";
 

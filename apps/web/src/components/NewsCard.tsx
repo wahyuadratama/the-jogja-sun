@@ -1,37 +1,30 @@
 import Image from "next/image";
 import Link from "next/link";
-import { Article } from "@/data/seed-articles";
+import type { Article } from "@/lib/api";
+import { resolveCover } from "@/lib/cover";
+import { formatTanggalWaktu } from "@/lib/format";
+import BrandedFallback from "./BrandedFallback";
 
 interface NewsCardProps {
   article: Article;
 }
 
-function formatDate(dateStr: string) {
-  return new Date(dateStr).toLocaleDateString("id-ID", {
-    day: "numeric",
-    month: "long",
-    year: "numeric",
-  });
-}
-
 export default function NewsCard({ article }: NewsCardProps) {
+  const cover = resolveCover(article);
   return (
     <Link href={`/artikel/${article.slug}`} className="group block h-full" style={{ textDecoration: "none" }}>
       <article className="flex h-full flex-col overflow-hidden rounded-xl bg-white shadow-sm transition-all duration-300 group-hover:-translate-y-1 group-hover:shadow-lg">
         <div className="relative w-full overflow-hidden" style={{ aspectRatio: "16/9" }}>
-          {article.cover_url ? (
+          {cover ? (
             <Image
-              src={article.cover_url}
-              alt={article.alt_text}
+              src={cover.src}
+              alt={cover.alt}
               fill
+              sizes="(min-width: 1024px) 33vw, (min-width: 640px) 50vw, 100vw"
               className="object-cover transition-transform duration-500 ease-out group-hover:scale-105"
             />
           ) : (
-            <div
-              className="absolute inset-0 flex items-center justify-center"
-              style={{ backgroundColor: "#472b12" }}
-              aria-hidden="true"
-            />
+            <BrandedFallback />
           )}
           {article.content_type === "video" && (
             <span
@@ -80,7 +73,7 @@ export default function NewsCard({ article }: NewsCardProps) {
             className="mt-auto pt-2 text-xs"
             style={{ color: "#73695e", fontFamily: "var(--font-plus-jakarta-sans)" }}
           >
-            <time dateTime={article.published_at}>{formatDate(article.published_at)}</time>
+            <time dateTime={article.published_at}>{formatTanggalWaktu(article.published_at)}</time>
           </p>
         </div>
       </article>

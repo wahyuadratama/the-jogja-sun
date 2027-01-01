@@ -1,11 +1,32 @@
-import { seedArticles, Article, ArticleVideo } from "@/data/seed-articles";
-
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000";
 
-// Data contoh (seed) hanya dipakai saat development dan API tidak tersedia.
-// Di production API yang mati harus terlihat sebagai keadaan kosong/error,
-// bukan berita contoh yang tersamar sebagai berita asli.
-const ALLOW_SEED_FALLBACK = process.env.NODE_ENV !== "production";
+// Halaman publik TIDAK PERNAH memakai data contoh/seed. Bila API gagal,
+// pemanggil menerima keadaan error yang jujur (lihat flag `error`).
+
+export interface ArticleVideo {
+  source_type: "embed" | "upload";
+  provider: string | null;
+  external_id: string | null;
+  embed_url: string | null;
+  stream_url: string | null;
+}
+
+export interface Article {
+  id: number;
+  slug: string;
+  title: string;
+  excerpt: string;
+  content?: string;
+  category: string;
+  category_slug?: string;
+  cover_url: string;
+  alt_text: string;
+  author: string;
+  author_id?: number | null;
+  published_at: string;
+  content_type?: "article" | "video";
+  video?: ArticleVideo | null;
+}
 
 export interface Pagination {
   page: number;
@@ -25,7 +46,8 @@ export interface GetArticlesOptions {
 export interface GetArticlesResult {
   articles: Article[];
   pagination: Pagination;
-  fromFallback: boolean;
+  /** true bila API gagal dimuat dan tidak ada data yang dikembalikan. */
+  error?: boolean;
 }
 
 export interface Category {
@@ -160,83 +182,94 @@ export async function getArticles(
       ? { page, limit, total: rows.length, total_pages: Math.ceil(rows.length / limit) || 1 }
       : data.pagination ?? { page, limit, total: rows.length, total_pages: 1 };
 
-    return { articles: rows.map(normalizeArticle), pagination, fromFallback: false };
+    return { articles: rows.map(normalizeArticle), pagination };
   } catch (error) {
-    if (!ALLOW_SEED_FALLBACK) {
-      console.error("API artikel tidak tersedia (production, tanpa fallback seed):", error);
-      return {
-        articles: [],
-        pagination: { page, limit, total: 0, total_pages: 0 },
-        fromFallback: false,
-      };
-    }
-    console.warn("API artikel tidak tersedia, memakai data contoh (development):", error);
-    let fallback = seedArticles;
-    if (options.category) {
-      const wanted = slugify(options.category);
-      fallback = fallback.filter((a) => slugify(a.category) === wanted);
-    }
-    if (options.content_type) {
-      fallback = fallback.filter((a) => (a.content_type ?? "article") === options.content_type);
-    }
-    if (options.q) {
-      const q = options.q.toLowerCase();
-      fallback = fallback.filter((a) =>
-        `${a.title} ${a.excerpt} ${a.content ?? ""} ${a.author}`.toLowerCase().includes(q),
-      );
-    }
-    const total = fallback.length;
-    const start = (page - 1) * limit;
+    console.error("API artikel tidak tersedia:", error);
     return {
-      articles: fallback.slice(start, start + limit),
-      pagination: { page, limit, total, total_pages: Math.ceil(total / limit) || 1 },
-      fromFallback: true,
+      articles: [],
+      pagination: { page, limit, total: 0, total_pages: 0 },
+      error: true,
     };
   }
 }
 
-export async function getArticleBySlug(slug: string): Promise<Article | null> {
+export interface GetArticleBySlugResult {
+  article: Article | null;
+  /** true bila API gagal (bukan 404). Halaman publik menampilkan gangguan, bukan artikel pengganti. */
+  error?: boolean;
+}
+
+export async function getArticleBySlugResult(slug: string): Promise<GetArticleBySlugResult> {
   try {
     const res = await fetch(`${API_URL}/api/articles/${encodeURIComponent(slug)}`, {
       next: { revalidate: 60 },
     });
-    if (res.status === 404) return null;
+    if (res.status === 404) return { article: null };
     if (!res.ok) throw new Error(`API error ${res.status}`);
     const data = (await res.json()) as RawArticle;
-    return normalizeArticle(data);
+    return { article: normalizeArticle(data) };
   } catch (error) {
-    if (!ALLOW_SEED_FALLBACK) {
-      console.error("API artikel tidak tersedia (production, tanpa fallback seed):", error);
-      return null;
-    }
-    console.warn("API artikel tidak tersedia, memakai data contoh (development):", error);
-    return seedArticles.find((a) => a.slug === slug) ?? null;
+    console.error("API artikel tidak tersedia:", error);
+    return { article: null, error: true };
   }
 }
 
-export async function getCategories(): Promise<Category[]> {
+export interface GetCategoriesResult {
+  categories: Category[];
+  error?: boolean;
+}
+
+export async function getCategoriesResult(): Promise<GetCategoriesResult> {
   try {
     const res = await fetch(`${API_URL}/api/categories`, { next: { revalidate: 3600 } });
     if (!res.ok) throw new Error(`API error ${res.status}`);
     const data = await res.json();
     const rows = Array.isArray(data) ? data : data.data ?? [];
-    return rows.map((row: { id: number; slug: string; name: string; article_count?: number }) => ({
-      id: row.id,
-      slug: row.slug,
-      name: row.name,
-      article_count: row.article_count,
-    }));
+    return {
+      categories: rows.map((row: { id: number; slug: string; name: string; article_count?: number }) => ({
+        id: row.id,
+        slug: row.slug,
+        name: row.name,
+        article_count: row.article_count,
+      })),
+    };
   } catch (error) {
-    if (!ALLOW_SEED_FALLBACK) {
-      console.error("API kategori tidak tersedia (production, tanpa fallback):", error);
-      return [];
-    }
-    console.warn("API kategori tidak tersedia, memakai kategori bawaan (development):", error);
-    return [
-      { id: 1, slug: "budaya", name: "Budaya" },
-      { id: 2, slug: "wisata", name: "Wisata" },
-      { id: 3, slug: "pendidikan", name: "Pendidikan" },
-      { id: 4, slug: "umum", name: "Umum" },
-    ];
+    console.error("API kategori tidak tersedia:", error);
+    return { categories: [], error: true };
   }
+}
+
+export async function getCategories(): Promise<Category[]> {
+  return (await getCategoriesResult()).categories;
+}
+
+export interface HomepageNavState {
+  categories: Category[];
+  /** Slug kategori yang seksi homepage-nya terisi (punya artikel published). */
+  visibleCategorySlugs: string[];
+  hasPublishedVideo: boolean;
+}
+
+// Keadaan navigasi untuk navbar/footer: menu kategori mengarah ke anchor
+// seksi homepage hanya bila seksi itu benar-benar tampil. Ulang/cek ringan
+// (limit 1) per kategori; fetch yang sama memakai cache Next.
+export async function getHomepageNavState(): Promise<HomepageNavState> {
+  const { categories, error } = await getCategoriesResult();
+  if (error || categories.length === 0) {
+    return { categories, visibleCategorySlugs: [], hasPublishedVideo: false };
+  }
+  const [visible, videos] = await Promise.all([
+    Promise.all(
+      categories.map(async (cat) => {
+        const res = await getArticles({ category: cat.slug, limit: 1 });
+        return !res.error && res.articles.length > 0 ? cat.slug : null;
+      }),
+    ),
+    getArticles({ content_type: "video", limit: 1 }),
+  ]);
+  return {
+    categories,
+    visibleCategorySlugs: visible.filter((s): s is string => s !== null),
+    hasPublishedVideo: !videos.error && videos.articles.length > 0,
+  };
 }

@@ -7,7 +7,10 @@ import Masthead from "@/components/Masthead";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import NewsGrid from "@/components/NewsGrid";
-import { getArticleBySlug, getArticles, slugify } from "@/lib/api";
+import { getArticleBySlugResult, getArticles, getHomepageNavState, slugify } from "@/lib/api";
+import ErrorState from "@/components/ErrorState";
+import { resolveCover } from "@/lib/cover";
+import { formatTanggalWaktu } from "@/lib/format";
 
 interface Props {
   params: Promise<{ slug: string }>;
@@ -15,7 +18,7 @@ interface Props {
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params;
-  const article = await getArticleBySlug(slug);
+  const { article } = await getArticleBySlugResult(slug);
   if (!article) return { title: "Artikel tidak ditemukan — The Jogja Sun" };
   return {
     title: `${article.title} — The Jogja Sun`,
@@ -23,19 +26,34 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   };
 }
 
-function formatDate(dateStr: string) {
-  return new Date(dateStr).toLocaleDateString("id-ID", {
-    weekday: "long",
-    day: "numeric",
-    month: "long",
-    year: "numeric",
-  });
-}
-
 export default async function ArtikelDetailPage({ params }: Props) {
   const { slug } = await params;
-  const article = await getArticleBySlug(slug);
+  const [{ article, error }, navState] = await Promise.all([
+    getArticleBySlugResult(slug),
+    getHomepageNavState(),
+  ]);
+
+  // API gagal dibedakan dari artikel benar-benar tidak ada (404).
+  if (error) {
+    return (
+      <main style={{ backgroundColor: "#fff9f2", minHeight: "100vh" }}>
+        <UtilityBar />
+        <Masthead />
+        <Navbar
+          categories={navState.categories}
+          visibleCategorySlugs={navState.visibleCategorySlugs}
+          videoSectionVisible={navState.hasPublishedVideo}
+        />
+        <ErrorState
+          title="Artikel tidak dapat dimuat"
+          message="Maaf, terjadi gangguan saat memuat artikel ini. Silakan coba lagi sebentar lagi."
+        />
+        <Footer />
+      </main>
+    );
+  }
   if (!article) notFound();
+  const cover = resolveCover(article);
 
   const relatedCategorySlug = article.category_slug ?? slugify(article.category);
   const { articles: relatedCandidates } = await getArticles({
@@ -48,7 +66,11 @@ export default async function ArtikelDetailPage({ params }: Props) {
     <main style={{ backgroundColor: "#fff9f2", minHeight: "100vh" }}>
       <UtilityBar />
       <Masthead />
-      <Navbar />
+      <Navbar
+        categories={navState.categories}
+        visibleCategorySlugs={navState.visibleCategorySlugs}
+        videoSectionVisible={navState.hasPublishedVideo}
+      />
 
       {/* Konten artikel */}
       <article
@@ -91,7 +113,7 @@ export default async function ArtikelDetailPage({ params }: Props) {
         >
           <span>Oleh <strong style={{ color: "#472b12" }}>{article.author}</strong></span>
           <span>•</span>
-          <time dateTime={article.published_at}>{formatDate(article.published_at)}</time>
+          <time dateTime={article.published_at}>{formatTanggalWaktu(article.published_at)}</time>
         </div>
 
         {/* Video (embed YouTube / upload MP4) atau gambar utama */}
@@ -115,25 +137,36 @@ export default async function ArtikelDetailPage({ params }: Props) {
               className="absolute inset-0 h-full w-full"
               controls
               preload="metadata"
-              poster={article.cover_url || undefined}
+              poster={cover?.src || undefined}
             >
               <source src={article.video.stream_url} type="video/mp4" />
               Browser Anda tidak mendukung pemutar video.
             </video>
           </div>
-        ) : article.cover_url ? (
-          <div
-            className="relative w-full rounded-xl overflow-hidden mb-8"
-            style={{ aspectRatio: "16/9" }}
-          >
-            <Image
-              src={article.cover_url}
-              alt={article.alt_text}
-              fill
-              className="object-cover"
-              priority
-            />
-          </div>
+        ) : cover ? (
+          <>
+            <div
+              className="relative w-full rounded-xl overflow-hidden mb-8"
+              style={{ aspectRatio: "16/9" }}
+            >
+              <Image
+                src={cover.src}
+                alt={cover.alt}
+                fill
+                sizes="(min-width: 800px) 800px, 100vw"
+                className="object-cover"
+                priority
+              />
+            </div>
+            {cover.isTemp && cover.credit && (
+              <p
+                className="-mt-5 mb-8 text-right text-[11px]"
+                style={{ color: "#73695e", fontFamily: "var(--font-plus-jakarta-sans)" }}
+              >
+                {cover.credit}
+              </p>
+            )}
+          </>
         ) : null}
 
         {/* Isi artikel */}

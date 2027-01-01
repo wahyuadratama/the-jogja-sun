@@ -1,49 +1,56 @@
-import Link from "next/link";
-import { getArticles } from "@/lib/api";
+"use client";
 
-export default async function NewsTicker() {
-  const { articles } = await getArticles({ limit: 5 });
-  if (articles.length === 0) return null;
+import { useEffect, useState } from "react";
+import Link from "next/link";
+import type { Article } from "@/lib/api";
+
+interface NewsTickerProps {
+  /** Maksimal 3 judul terbaru asli dari API. Kosong: strip tidak dirender pemanggil. */
+  articles: Article[];
+}
+
+// Strip TERKINI: satu judul utuh berganti perlahan (bukan marquee yang memotong teks).
+export default function NewsTicker({ articles }: NewsTickerProps) {
+  const items = articles.slice(0, 3);
+  const [index, setIndex] = useState(0);
+  const [paused, setPaused] = useState(false);
+
+  useEffect(() => {
+    if (items.length <= 1 || paused) return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const id = setInterval(() => setIndex((i) => (i + 1) % items.length), 5000);
+    return () => clearInterval(id);
+  }, [items.length, paused]);
+
+  if (items.length === 0) return null;
+  const article = items[index % items.length];
 
   return (
     <div
-      className="ticker w-full flex items-center overflow-hidden"
+      className="w-full"
       style={{ backgroundColor: "#ffedde", borderBottom: "1px solid #f5d9c0" }}
+      onMouseEnter={() => setPaused(true)}
+      onMouseLeave={() => setPaused(false)}
+      onFocus={() => setPaused(true)}
+      onBlur={() => setPaused(false)}
     >
-      <div className="site-container flex items-center gap-4 py-2.5">
+      <div className="site-container flex items-center gap-3 sm:gap-4 py-2.5">
         <span
           className="shrink-0 text-xs font-bold px-2.5 py-1 rounded text-white"
           style={{ backgroundColor: "#e8590d", fontFamily: "var(--font-plus-jakarta-sans)" }}
         >
           TERKINI
         </span>
-        <div className="overflow-hidden flex-1">
-          <p
-            className="text-sm whitespace-nowrap animate-marquee"
-            style={{ color: "#472b12", fontFamily: "var(--font-plus-jakarta-sans)" }}
-            aria-label="Berita terkini"
-          >
-            {articles.map((article, i) => (
-              <span key={article.id}>
-                {i > 0 && <>&nbsp;&nbsp;•&nbsp;&nbsp;</>}
-                <Link href={`/artikel/${article.slug}`} className="hover:underline">
-                  {article.title}
-                </Link>
-                &nbsp;&nbsp;
-              </span>
-            ))}
-          </p>
-        </div>
+        <Link
+          key={article.id}
+          href={`/artikel/${article.slug}`}
+          className="ticker-fade min-w-0 flex-1 text-sm font-semibold leading-snug hover:underline"
+          style={{ color: "#472b12", fontFamily: "var(--font-plus-jakarta-sans)" }}
+          aria-label={`Berita terkini: ${article.title}`}
+        >
+          {article.title}
+        </Link>
       </div>
-      <style>{`
-        @keyframes marquee {
-          0% { transform: translateX(100%); }
-          100% { transform: translateX(-100%); }
-        }
-        .animate-marquee {
-          animation: marquee 30s linear infinite;
-        }
-      `}</style>
     </div>
   );
 }

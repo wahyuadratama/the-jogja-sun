@@ -26,9 +26,15 @@ if (missingRequired.length) {
 
 const app = express();
 app.disable("x-powered-by");
-const frontendOrigin = process.env.FRONTEND_ORIGIN?.trim() || "http://localhost:3000";
+// FRONTEND_ORIGIN boleh berisi satu origin atau daftar origin dipisah koma.
+// Default mengizinkan localhost dan 127.0.0.1 agar dev tidak gagal CORS
+// hanya karena host yang diketik di browser berbeda.
+const frontendOrigins = (process.env.FRONTEND_ORIGIN?.trim()
+  ? process.env.FRONTEND_ORIGIN.split(",")
+  : ["http://localhost:3000", "http://127.0.0.1:3000"]
+).map((o) => o.trim()).filter(Boolean);
 app.use(cors({
-  origin: (origin, callback) => callback(null, !origin || origin === frontendOrigin),
+  origin: (origin, callback) => callback(null, !origin || frontendOrigins.includes(origin)),
 }));
 app.use(express.json({ limit:"1mb" }));
 const videoStorage = getVideoStoragePaths();

@@ -20,6 +20,7 @@ export default function UtilityBar() {
   useEffect(() => {
     const now = new Date();
     const formatted = now.toLocaleDateString("id-ID", {
+      timeZone: "Asia/Jakarta",
       weekday: "long",
       day: "numeric",
       month: "long",
@@ -43,7 +44,7 @@ export default function UtilityBar() {
         }
       })
       .catch(() => {
-        // Gagal memuat cuaca: tampilkan tanda strip, jangan nilai dummy.
+        // Gagal memuat cuaca: cuaca tidak ditampilkan sama sekali, jangan nilai dummy.
       });
     return () => controller.abort();
   }, []);
@@ -55,17 +56,13 @@ export default function UtilityBar() {
     >
       <div className="site-container flex items-center justify-between gap-3 py-2">
         <span className="truncate">{dateStr}</span>
-        <div className="hidden sm:flex shrink-0 items-center gap-4">
-          <span>
-            Cuaca:{" "}
-            {weather ? (
-              <span style={{ color: "#f2a83b" }}>{weather}</span>
-            ) : (
-              "—"
-            )}
+        {/* Cuaca hanya tampil bila berhasil dimuat dari API cuaca asli (Open-Meteo).
+            Label bahasa dihapus: alih bahasa belum berfungsi. */}
+        {weather && (
+          <span className="hidden sm:block shrink-0">
+            Cuaca: <span style={{ color: "#f2a83b" }}>{weather}</span>
           </span>
-          <span>Bahasa: Indonesia</span>
-        </div>
+        )}
       </div>
     </div>
   );
