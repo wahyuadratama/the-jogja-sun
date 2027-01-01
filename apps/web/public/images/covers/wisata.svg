@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 675" role="img" aria-label="Cover kategori Wisata">
+  <defs>
+    <linearGradient id="g" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#f2a83b"/>
+      <stop offset="0.55" stop-color="#e8590d"/>
+      <stop offset="1" stop-color="#8a3b12"/>
+    </linearGradient>
+  </defs>
+  <rect width="1200" height="675" fill="url(#g)"/>
+  <circle cx="990" cy="300" r="150" fill="#ffedde" opacity="0.95"/>
+  <path d="M0 470 Q200 420 400 465 T800 460 T1200 470 V675 H0 Z" fill="#472b12" opacity="0.45"/>
+  <path d="M0 545 Q250 495 500 540 T1000 535 T1200 545 V675 H0 Z" fill="#291a0d" opacity="0.65"/>
+  <path d="M0 615 Q300 575 600 610 T1200 605 V675 H0 Z" fill="#1c1108" opacity="0.8"/>
+  <text x="80" y="180" font-family="Georgia, 'Times New Roman', serif" font-size="96" font-weight="700" fill="#fff9f2">Wisata</text>
+  <text x="84" y="240" font-family="Arial, sans-serif" font-size="30" letter-spacing="6" fill="#fff3e0">THE JOGJA SUN • YOGYAKARTA</text>
+</svg>

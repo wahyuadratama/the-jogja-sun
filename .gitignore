@@ -2,6 +2,11 @@ node_modules/
 .env
 .next/
 dist/
+*.tsbuildinfo
 *.local
 .DS_Store
 Thumbs.db
+
+# uploads — track folder tapi abaikan isinya
+apps/api/uploads/*
+!apps/api/uploads/.gitkeep
